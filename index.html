@@ -1,0 +1,3230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ONFIN — Real-Time Equity &amp; Market Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Outfit', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              bg: '#F3F4F6',
+              card: '#FFFFFF',
+              emerald: '#1EA97C',
+              emeraldDark: '#178F68',
+              coral: '#E5484D',
+              slateBtn: '#7C828D',
+              darkPill: '#1E2025',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F3F4F6;
+      color: #111827;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Bold Spring Gliding Box Indicator (Horizontal & Vertical with Overshoot) */
+    .glide-indicator {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      transition:
+        transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1),
+        width 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+        height 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+        opacity 220ms ease;
+      will-change: transform, width, height;
+    }
+
+    /* Bold Spring Modal, Popover & Toast Entrance */
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.84) translateY(22px); }
+      65% { opacity: 1; transform: scale(1.03) translateY(-3px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 380ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+    @keyframes popOut {
+      0% { opacity: 1; transform: scale(1) translateY(0); }
+      30% { opacity: 1; transform: scale(1.03) translateY(-4px); }
+      100% { opacity: 0; transform: scale(0.84) translateY(22px); }
+    }
+    .animate-pop-out {
+      animation: popOut 280ms cubic-bezier(0.36, 0, 0.66, -0.56) forwards;
+    }
+
+    /* Balance Change Spring Pop (Green for +, Coral for -) */
+    @keyframes balanceBounce {
+      0% { transform: scale(1); color: #111827; }
+      35% { transform: scale(1.18) translateY(-3px); color: #1EA97C; }
+      70% { transform: scale(0.95); }
+      100% { transform: scale(1); color: #111827; }
+    }
+    @keyframes balanceBounceRed {
+      0% { transform: scale(1); color: #111827; }
+      35% { transform: scale(1.18) translateY(2px); color: #E5484D; }
+      70% { transform: scale(0.95); }
+      100% { transform: scale(1); color: #111827; }
+    }
+    .balance-pop {
+      display: inline-block;
+      animation: balanceBounce 560ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .balance-pop-red {
+      display: inline-block;
+      animation: balanceBounceRed 560ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* Per-Digit Rolling Odometer */
+    .odo-wrap {
+      display: inline-flex;
+      align-items: center;
+      line-height: 1.2em;
+      height: 1.2em;
+      overflow: hidden;
+    }
+    .odo-digit {
+      display: inline-block;
+      height: 1.2em;
+      overflow: hidden;
+      position: relative;
+    }
+    .odo-strip {
+      display: flex;
+      flex-direction: column;
+      transition: transform 680ms cubic-bezier(0.34, 1.38, 0.64, 1);
+      will-change: transform;
+    }
+    .odo-strip span {
+      height: 1.2em;
+      line-height: 1.2em;
+      display: block;
+      text-align: center;
+    }
+
+    /* Tactile Spring Buttons */
+    .spring-btn {
+      transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 200ms ease, box-shadow 200ms ease;
+    }
+    .spring-btn:hover { transform: translateY(-2px) scale(1.03); }
+    .spring-btn:active { transform: translateY(1px) scale(0.92); }
+
+    /* Smooth Spring Accordion */
+    .accordion-body {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 380ms cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+    .accordion-body.open {
+      grid-template-rows: 1fr;
+    }
+    .accordion-inner {
+      overflow: hidden;
+    }
+
+    /* Subtle custom scrollbars for inner lists */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #9CA3AF; }
+
+    /* Light <-> Black (Dark) Theme Overrides */
+    body, header, .bg-white, .bg-gray-50, .bg-gray-100, .bg-gray-100\/90 {
+      transition: background-color 280ms ease, color 280ms ease, border-color 280ms ease;
+    }
+    body.theme-dark {
+      background-color: #090C12 !important;
+      color: #F1F5F9 !important;
+    }
+    body.theme-dark header {
+      background-color: #090C12 !important;
+    }
+    body.theme-dark .bg-white,
+    body.theme-dark .bg-white\/95,
+    body.theme-dark .bg-white\/90,
+    body.theme-dark .bg-white\/60 {
+      background-color: #121722 !important;
+    }
+    body.theme-dark .bg-gray-50 {
+      background-color: #181E2C !important;
+    }
+    body.theme-dark .bg-gray-100,
+    body.theme-dark .bg-gray-100\/90,
+    body.theme-dark .bg-gray-100\/95 {
+      background-color: #1C2434 !important;
+    }
+    body.theme-dark .bg-gray-200 {
+      background-color: #263044 !important;
+    }
+    body.theme-dark .border-gray-200,
+    body.theme-dark .border-gray-200\/75,
+    body.theme-dark .border-gray-200\/80,
+    body.theme-dark .border-gray-200\/90,
+    body.theme-dark .border-gray-200\/70,
+    body.theme-dark .border-gray-100 {
+      border-color: #232B3D !important;
+    }
+    body.theme-dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+    body.theme-dark .divide-gray-50\/70 > :not([hidden]) ~ :not([hidden]) {
+      border-color: #20283A !important;
+    }
+    body.theme-dark .text-gray-900,
+    body.theme-dark .text-gray-800 {
+      color: #F1F5F9 !important;
+    }
+    body.theme-dark .text-gray-700 {
+      color: #CBD5E1 !important;
+    }
+    body.theme-dark .text-gray-600,
+    body.theme-dark .text-gray-500 {
+      color: #94A3B8 !important;
+    }
+    body.theme-dark .text-gray-400 {
+      color: #64748B !important;
+    }
+    body.theme-dark .hover\:bg-gray-50:hover,
+    body.theme-dark .hover\:bg-gray-100:hover {
+      background-color: #1E2738 !important;
+    }
+    body.theme-dark #ahsGlider,
+    body.theme-dark #bottomTabIndicator {
+      background-color: #253047 !important;
+      border-color: #334155 !important;
+    }
+    body.theme-dark #wlActiveIndicator {
+      background-color: #1C2538 !important;
+    }
+    body.theme-dark #drawToolIndicator,
+    body.theme-dark #railGlider {
+      background-color: #38BDF8 !important;
+    }
+    body.theme-dark .rail-btn.text-white,
+    body.theme-dark .draw-tool-btn.text-white {
+      color: #090C12 !important;
+    }
+    body.theme-dark input,
+    body.theme-dark select {
+      background-color: #181E2C !important;
+      color: #F1F5F9 !important;
+      border-color: #2D374E !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#F3F4F6] text-[#111827] select-none text-[15px]">
+
+  <!-- TOP HEADER BAR -->
+  <header class="w-full px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2.5 bg-[#F3F4F6] shrink-0">
+    <!-- Left: Brand + Language (English only) -->
+    <div class="flex items-center gap-4 sm:gap-5">
+      <div class="flex items-center gap-2.5 cursor-pointer group" id="brandHomeBtn" title="Reset to AAPL">
+        <div class="w-9 h-9 rounded-full bg-white border border-gray-200/80 shadow-sm flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200">
+          <svg class="w-5 h-5 text-gray-900" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="2.4"/>
+            <path d="M12 7.5V12.5" stroke="#1EA97C" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="12" cy="12.5" r="1.5" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="leading-tight">
+          <div class="flex items-center gap-1 text-[19px] font-bold tracking-tight text-gray-900">
+            <span>ONFIN</span>
+            <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-gray-900 text-white tracking-wide">TERMINAL</span>
+          </div>
+          <div class="text-[13px] text-gray-500 font-medium tracking-tight hidden sm:block">ONFINE Real-Time Equity Terminal</div>
+        </div>
+      </div>
+
+      <!-- English-Only Regional Selector -->
+      <div class="relative hidden md:block">
+        <button id="langBtn" type="button" class="flex items-center gap-1.5 text-[14.5px] font-medium text-gray-700 hover:text-gray-900 px-3 py-1.5 rounded-full hover:bg-white/90 transition-all duration-200 active:scale-95">
+          <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>
+          </svg>
+          <span id="langLabel">English (United States)</span>
+          <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="langDropdown" class="hidden animate-pop absolute left-0 mt-1.5 w-52 bg-white rounded-xl shadow-xl border border-gray-200/80 py-1 z-50 text-[12.5px]">
+          <button type="button" data-lang="English (United States)" class="lang-opt w-full text-left px-3 py-2 hover:bg-gray-50 font-medium text-gray-800 flex items-center justify-between transition">
+            <span>English (United States)</span><span class="text-emerald-600 font-bold">✓</span>
+          </button>
+          <button type="button" data-lang="English (United Kingdom)" class="lang-opt w-full text-left px-3 py-2 hover:bg-gray-50 text-gray-600 flex items-center justify-between transition">
+            <span>English (United Kingdom)</span><span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: Search / Active Ticker Pill -->
+    <div class="relative flex-1 max-w-md mx-auto">
+      <div id="topSearchPill" class="bg-white border border-gray-200/80 shadow-sm rounded-full px-4 py-1.5 flex items-center justify-between gap-2 cursor-pointer hover:border-gray-300 hover:shadow transition-all duration-200">
+        <svg class="w-4 h-4 text-gray-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <div class="text-center leading-tight min-w-0">
+          <div class="text-[15px] font-semibold text-gray-900 tabular-nums truncate">
+            <span id="topPillSymbol">AAPL</span>
+            <span id="topPillPrice" class="ml-1">911.30</span>
+            <span id="topPillChange" class="ml-1 text-[#1EA97C] font-medium">28.84 (3.19%)</span>
+          </div>
+          <div id="topPillTime" class="text-[12.5px] text-gray-400 tabular-nums">Jan 22, 2025 &nbsp;03:41:56 PM</div>
+        </div>
+        <button id="topFilterBtn" type="button" title="Filter Asset Class" class="p-1 text-gray-500 hover:text-gray-800 rounded-full hover:bg-gray-100 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M4 7h16M7 12h10M10 17h4"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Search & Filter Dropdown -->
+      <div id="searchDropdown" class="hidden animate-pop absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-xl border border-gray-200/90 p-3 z-50">
+        <input id="searchInput" type="text" placeholder="Search Apple, Samsung, Nvidia, Microsoft, SK Hynix..." class="w-full px-3 py-2 text-[12.5px] bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 mb-2" />
+        <div class="flex items-center gap-1 mb-2 text-[11.5px] font-medium" id="searchFilterPills">
+          <button type="button" data-cat="all" class="sf-pill px-2.5 py-1 rounded-full bg-gray-900 text-white transition">All (5)</button>
+          <button type="button" data-cat="us" class="sf-pill px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200 transition">US Tech</button>
+          <button type="button" data-cat="krx" class="sf-pill px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200 transition">KRX</button>
+        </div>
+        <div id="searchResults" class="max-h-56 overflow-y-auto divide-y divide-gray-100 text-[12.5px]"></div>
+      </div>
+    </div>
+
+    <!-- Right: Account Balances (clickable to Transfer) & PRO Profile Pill -->
+    <div class="flex items-center gap-4 sm:gap-5">
+      <div id="balancesTrigger" class="relative hidden xl:flex items-center gap-3 cursor-pointer" title="Click to transfer or deposit funds">
+        <div id="balanceGlider" class="glide-indicator bg-emerald-500/12 border border-emerald-400/35 rounded-xl opacity-0"></div>
+        <div id="balBoxUnified" class="relative z-10 px-2.5 py-1 rounded-xl text-right leading-tight hover:bg-white/60 transition">
+          <div class="flex items-center justify-end gap-1.5">
+            <span id="unifiedBalanceEl" class="text-[16.5px] font-bold text-gray-900 tabular-nums">₩0</span>
+            <span id="unifiedPctEl" class="bg-gray-400 text-white text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums">0.00%</span>
+          </div>
+          <div class="text-[13px] text-gray-500 font-medium">Unified Trading, KRW</div>
+        </div>
+        <div id="balBoxFunding" class="relative z-10 px-2.5 py-1 rounded-xl text-right leading-tight hover:bg-white/60 transition">
+          <div class="flex items-center justify-end gap-1.5">
+            <span id="fundingBalanceEl" class="text-[16.5px] font-bold text-gray-900 tabular-nums">₩0</span>
+            <span id="fundingPctEl" class="bg-gray-400 text-white text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums">0.00%</span>
+          </div>
+          <div class="text-[13px] text-gray-500 font-medium">Funding, KRW</div>
+        </div>
+      </div>
+
+      <!-- Trader Level & XP Pill -->
+      <div class="hidden md:flex flex-col items-end justify-center min-w-[116px]" title="Trader Level & Experience">
+        <div class="flex items-center gap-1.5 text-[13.5px] font-bold text-gray-900 tabular-nums">
+          <span id="headerLevelEl" class="px-2 py-0.5 rounded-full bg-gray-900 text-white text-[12px] font-bold">Lv.1</span>
+          <span id="headerXpText" class="text-[12px] font-semibold text-gray-500">0 / 100 XP</span>
+        </div>
+        <div class="w-28 h-2 bg-gray-200 rounded-full overflow-hidden mt-1">
+          <div id="headerXpBar" class="h-full bg-[#1EA97C] rounded-full transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Clean Terminal Actions (Theme, Deposit & Reset) -->
+      <div class="flex items-center gap-1.5">
+        <button id="cloudSyncBtn" type="button" title="Firebase Cloud Sync" class="spring-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 text-[12.5px] font-semibold shadow-sm">
+          <span id="syncDotEl" class="w-2 h-2 rounded-full bg-gray-400"></span>
+          <span id="syncBtnLabel">Cloud Sync</span>
+        </button>
+        <button id="themeToggleBtn" type="button" title="Toggle Light / Black Theme" class="spring-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 text-[12.5px] font-semibold shadow-sm">
+          <span id="themeIconEl">🌙</span>
+          <span id="themeLabelEl">Black</span>
+        </button>
+        <button id="openTransferBtn" type="button" class="spring-btn px-3 py-1.5 rounded-full bg-gray-900 hover:bg-black text-white text-[12.5px] font-semibold shadow-sm">
+          Deposit / Transfer
+        </button>
+        <button id="resetDemoBtn" type="button" title="Reset All State" class="spring-btn p-2 rounded-full bg-white border border-gray-200 hover:bg-gray-50 text-gray-600 hover:text-gray-900 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE (Single-viewport on desktop, zero page scroll) -->
+  <main class="flex-1 px-3 sm:px-5 pb-3 flex flex-col lg:flex-row gap-3 min-h-0 lg:overflow-hidden">
+
+    <!-- LEFT / CENTER COLUMN: CHART WORKSPACE -->
+    <section class="flex-1 flex flex-col gap-2 min-w-0 min-h-0">
+      <div class="bg-white rounded-2xl border border-gray-200/75 shadow-sm flex-1 flex flex-col overflow-hidden min-h-0">
+
+        <!-- Chart Top Toolbar Row 1 -->
+        <div class="px-3.5 pt-2.5 pb-2 flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <!-- Ticker Pill -->
+            <div class="flex items-center gap-2 bg-gray-50 border border-gray-200/70 rounded-full pl-1.5 pr-3 py-1">
+              <div id="chartHeaderIcon" class="w-5 h-5 rounded-full bg-gray-900 text-white flex items-center justify-center text-[11px] font-bold shrink-0"></div>
+              <span id="chartHeaderName" class="text-[13px] font-semibold text-gray-900">Apple Inc</span>
+              <span id="chartHeaderExch" class="text-[13px] text-gray-500">Nasdaq</span>
+              <span id="chartHeaderPct" class="bg-[#1EA97C] text-white text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums">3.19%</span>
+            </div>
+
+            <!-- Sell & Buy Action Buttons -->
+            <button id="sellBtn" type="button" class="spring-btn bg-[#7C828D] hover:bg-[#686E78] active:scale-95 text-white text-[14.5px] font-semibold px-4 py-1.5 rounded-full transition-all duration-150 tabular-nums shadow-sm">
+              Sell <span id="sellBtnPrice">910.96</span>
+            </button>
+            <button id="buyBtn" type="button" class="spring-btn bg-[#1EA97C] hover:bg-[#178F68] active:scale-95 text-white text-[14.5px] font-semibold px-4 py-1.5 rounded-full transition-all duration-150 tabular-nums shadow-sm">
+              Buy <span id="buyBtnPrice">911.30</span>
+            </button>
+
+            <!-- OHLC Readout -->
+            <div id="ohlcReadout" class="hidden sm:flex items-center gap-2.5 text-[14.5px] text-gray-600 tabular-nums ml-1">
+              <span><span class="text-gray-400">O</span> <span id="ohlcO" class="font-medium">915.76</span></span>
+              <span><span class="text-gray-400">H</span> <span id="ohlcH" class="font-medium">941.09</span></span>
+              <span><span class="text-gray-400">L</span> <span id="ohlcL" class="font-medium">909.11</span></span>
+              <span><span class="text-gray-400">C</span> <span id="ohlcC" class="font-medium">928.71</span></span>
+            </div>
+          </div>
+
+          <!-- Right Chart Utility Icons -->
+          <div class="relative flex items-center gap-1 text-gray-500">
+            <button id="snapshotBtn" type="button" title="Download Chart PNG" class="p-1.5 rounded-lg hover:bg-gray-100 hover:text-gray-800 active:scale-90 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+            <button id="resetZoomBtn" type="button" title="Reset Zoom & Pan" class="p-1.5 rounded-lg hover:bg-gray-100 hover:text-gray-800 active:scale-90 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+            </button>
+            <button id="fullscreenBtn" type="button" title="Toggle Fullscreen" class="p-1.5 rounded-lg hover:bg-gray-100 hover:text-gray-800 active:scale-90 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            </button>
+            <button id="chartOptsBtn" type="button" title="Chart Settings" class="p-1.5 rounded-lg hover:bg-gray-100 hover:text-gray-800 active:scale-90 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h14"/></svg>
+            </button>
+            <!-- Chart Settings Popover -->
+            <div id="chartOptsPopover" class="hidden animate-pop absolute right-0 top-9 w-56 bg-white rounded-2xl shadow-xl border border-gray-200 p-3 z-40 text-[12.5px] space-y-2.5">
+              <div class="font-bold text-gray-900">Chart Preferences</div>
+              <label class="flex items-center justify-between cursor-pointer">
+                <span class="text-gray-700">Show Gridlines</span>
+                <input id="optGridChk" type="checkbox" checked class="accent-emerald-600 w-4 h-4" />
+              </label>
+              <div>
+                <div class="text-gray-600 mb-1">SMA Period</div>
+                <div class="grid grid-cols-3 gap-1">
+                  <button type="button" data-sma="10" class="sma-period-btn py-1 rounded-lg bg-gray-100 hover:bg-gray-200 font-semibold text-gray-700">10</button>
+                  <button type="button" data-sma="20" class="sma-period-btn py-1 rounded-lg bg-gray-900 text-white font-semibold">20</button>
+                  <button type="button" data-sma="50" class="sma-period-btn py-1 rounded-lg bg-gray-100 hover:bg-gray-200 font-semibold text-gray-700">50</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chart Toolbar Row 2 (Indicators & Modes) -->
+        <div class="px-3.5 py-1.5 flex items-center gap-2 text-[14.5px] shrink-0">
+          <button id="smaToggleBtn" type="button" class="flex items-center gap-1.5 px-3 py-1 rounded-full border border-gray-200 bg-gray-50 hover:bg-gray-100 font-semibold text-gray-800 transition-all duration-200 active:scale-95">
+            <svg class="w-3.5 h-3.5 text-gray-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span id="smaBtnLabel">SMA (20)</span>
+          </button>
+          <button id="priceModeBtn" type="button" class="flex items-center gap-1 px-3 py-1 rounded-full hover:bg-gray-100 font-semibold text-gray-700 transition-all duration-200 active:scale-95">
+            <span class="text-gray-500 font-bold">$</span>
+            <span id="priceModeLabel">Price</span>
+          </button>
+          <button id="rthBtn" type="button" class="px-3 py-1 rounded-full hover:bg-gray-100 font-semibold text-gray-700 transition-all duration-200 active:scale-95">RTH</button>
+          <button id="toggle3DBtn" type="button" class="spring-btn flex items-center gap-1.5 px-3 py-1 rounded-full border border-gray-200 bg-white hover:bg-gray-900 hover:text-white hover:border-gray-900 font-semibold text-gray-800 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+            <span>3D View</span>
+          </button>
+          <button id="gridToggleBtn" type="button" title="Toggle Gridlines" class="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-gray-800 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          </button>
+        </div>
+
+        <!-- MAIN CANVAS AREA -->
+        <div id="chartStage" class="relative flex-1 min-h-[200px] w-full overflow-hidden">
+          <!-- Empty Chart State -->
+          <div id="emptyChartState" class="hidden absolute inset-0 z-20 bg-white/95 flex flex-col items-center justify-center text-center p-6">
+            <div class="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center text-gray-400 mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/></svg>
+            </div>
+            <div class="text-[15px] font-bold text-gray-900">No Active Chart</div>
+            <div class="text-[12.5px] text-gray-500 mt-1 max-w-xs">All portfolio balances, watchlist items, alerts, and tabs are initialized to zero. Search or add a symbol to start.</div>
+            <button id="emptyAddSymBtn" type="button" class="mt-3.5 px-4 py-2 rounded-full bg-gray-900 hover:bg-black text-white text-[12.5px] font-semibold transition active:scale-95">+ Add Symbol</button>
+          </div>
+          <!-- Canvas -->
+          <canvas id="mainChartCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+          <!-- 3D Three.js Ambient Chart Stage -->
+          <div id="threeStage" class="hidden absolute inset-0 z-15 bg-[#070B14] overflow-hidden cursor-grab active:cursor-grabbing">
+            <canvas id="threeCanvas" class="w-full h-full block"></canvas>
+            <div class="absolute top-3 left-4 pointer-events-none flex items-center gap-2.5 text-white/90">
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11.5px] font-bold tracking-wider">3D AMBIENT</span>
+              <span id="threeHudTitle" class="text-[14px] font-bold tabular-nums">—</span>
+              <span class="text-[11.5px] text-slate-400">Drag to orbit · Scroll to zoom</span>
+            </div>
+          </div>
+
+          <!-- Floating Drawing Toolbar with Gliding Active Pill -->
+          <div id="drawingToolbar" class="absolute bottom-[74px] left-1/2 -translate-x-1/2 z-10 bg-white/95 backdrop-blur border border-gray-200/80 shadow-md rounded-full p-1 flex items-center gap-1">
+            <div id="drawToolIndicator" class="glide-indicator bg-gray-900 rounded-full"></div>
+            <button type="button" data-tool="pointer" title="Pointer (Drag to Pan)" class="draw-tool-btn relative z-10 w-8 h-8 flex items-center justify-center rounded-full shrink-0 text-white transition-colors duration-200">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M5 3l14 9-6.5 1.5L10 20z"/></svg>
+            </button>
+            <button type="button" data-tool="crosshair" title="Crosshair" class="draw-tool-btn relative z-10 w-8 h-8 flex items-center justify-center rounded-full shrink-0 text-gray-600 hover:text-gray-900 transition-colors duration-200">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+            </button>
+            <button type="button" data-tool="trendline" title="Draw Trendline" class="draw-tool-btn relative z-10 w-8 h-8 flex items-center justify-center rounded-full shrink-0 text-gray-600 hover:text-gray-900 transition-colors duration-200">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20 20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg>
+            </button>
+            <button type="button" data-tool="text" title="Add Text Note" class="draw-tool-btn relative z-10 w-8 h-8 flex items-center justify-center rounded-full shrink-0 text-gray-600 hover:text-gray-900 font-serif font-bold text-[13px] transition-colors duration-200">T</button>
+            <button type="button" data-tool="measure" title="Measure Price Change" class="draw-tool-btn relative z-10 w-8 h-8 flex items-center justify-center rounded-full shrink-0 text-gray-600 hover:text-gray-900 transition-colors duration-200">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 7h18M6 7v4m4-4v3m4-3v4m4-4v3M3 17h18"/></svg>
+            </button>
+            <button type="button" data-tool="clear" title="Clear Drawings" class="draw-tool-clear relative z-10 w-8 h-8 flex items-center justify-center rounded-full shrink-0 text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors duration-200">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+            </button>
+          </div>
+
+          <!-- Bottom-Right Tick Info -->
+          <div class="absolute bottom-[74px] right-28 z-10 pointer-events-none hidden md:flex items-center text-[11.5px] text-gray-400">
+            <span id="chartLastTickEl">Last tick — KST</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ORDER BOOK & LIVE MARKET DEPTH (Driven by Simulated User Buy/Sell Pressure) -->
+      <div class="bg-white rounded-2xl border border-gray-200/75 shadow-sm px-3.5 py-2.5 h-[162px] shrink-0 flex flex-col min-h-0">
+        <div class="flex items-center justify-between gap-4 mb-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[13.5px] font-bold text-gray-900">Order Book &amp; Live Depth</span>
+            <span id="obSymbolTag" class="text-[11.5px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">—</span>
+          </div>
+          <!-- Buy vs Sell Pressure Bar -->
+          <div class="flex items-center gap-2.5 flex-1 max-w-sm">
+            <span id="obBuyPct" class="text-[12px] font-bold text-[#1EA97C] tabular-nums w-14 text-right">Buy 50%</span>
+            <div class="flex-1 h-2 bg-[#E5484D]/80 rounded-full overflow-hidden flex">
+              <div id="obPressureBar" class="h-full bg-[#1EA97C] transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]" style="width: 50%"></div>
+            </div>
+            <span id="obSellPct" class="text-[12px] font-bold text-[#E5484D] tabular-nums w-14">Sell 50%</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 flex-1 min-h-0 text-[12px] tabular-nums">
+          <!-- Pending Bids (Buy Requests) -->
+          <div class="md:col-span-4 flex flex-col min-h-0">
+            <div class="flex justify-between text-[11px] font-semibold text-gray-400 pb-1 border-b border-gray-100">
+              <span>Bid Size (KRW)</span><span>Bid Price</span>
+            </div>
+            <div id="obBidsList" class="flex-1 flex flex-col justify-around py-0.5"></div>
+          </div>
+
+          <!-- Pending Asks (Sell Requests) -->
+          <div class="md:col-span-4 flex flex-col min-h-0">
+            <div class="flex justify-between text-[11px] font-semibold text-gray-400 pb-1 border-b border-gray-100">
+              <span>Ask Price</span><span>Ask Size (KRW)</span>
+            </div>
+            <div id="obAsksList" class="flex-1 flex flex-col justify-around py-0.5"></div>
+          </div>
+
+          <!-- Live Simulated User Trades -->
+          <div class="md:col-span-4 flex flex-col min-h-0 border-l border-gray-100 pl-3">
+            <div class="flex justify-between text-[11px] font-semibold text-gray-400 pb-1 border-b border-gray-100">
+              <span>Live Market Executions</span><span>Time</span>
+            </div>
+            <div id="obLiveTrades" class="flex-1 overflow-y-auto space-y-1 py-0.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BOTTOM OPEN CHART TABS WITH GLIDING PILL -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-0.5 text-[14.5px] shrink-0">
+        <button id="addTabBtn" type="button" title="Open New Chart Tab" class="w-8 h-8 rounded-full bg-white border border-gray-200/80 shadow-sm flex items-center justify-center text-gray-600 hover:text-gray-900 hover:bg-gray-50 active:scale-90 shrink-0 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <div id="bottomTabsContainer" class="relative flex items-center gap-1.5 p-0.5">
+          <div id="bottomTabIndicator" class="glide-indicator bg-white border border-gray-200/90 shadow-sm rounded-full"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT SIDEBAR (3 STACKED CARDS, PROPORTIONALLY FIT TO VIEWPORT) -->
+    <aside class="w-full lg:w-[340px] xl:w-[360px] flex flex-col gap-2.5 shrink-0 min-h-0">
+
+      <!-- 1. WATCHLIST CARD -->
+      <div class="bg-white rounded-2xl border border-gray-200/75 shadow-sm p-3 flex flex-col min-h-0">
+        <div class="flex items-center justify-between mb-2 shrink-0">
+          <h2 class="text-[18px] font-bold text-gray-900">Watchlist</h2>
+          <div class="relative flex items-center gap-1 text-gray-500">
+            <button id="addWatchlistBtn" type="button" title="Add Symbol" class="p-1 rounded-lg hover:bg-gray-100 hover:text-gray-800 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+            <button id="sortWatchlistBtn" type="button" title="Sort Watchlist" class="p-1 rounded-lg hover:bg-gray-100 hover:text-gray-800 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 6h18M7 12h10M10 18h4"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-12 text-[13.5px] font-medium text-gray-400 pb-1 border-b border-gray-100 shrink-0">
+          <div class="col-span-4">Symbol</div>
+          <div class="col-span-3 text-right">Last</div>
+          <div class="col-span-3 text-right">Change</div>
+          <div class="col-span-2 text-right">Chg%</div>
+        </div>
+
+        <div id="watchlistContainer" class="relative mt-0.5">
+          <div id="wlActiveIndicator" class="glide-indicator bg-gray-100/95 rounded-xl"></div>
+          <div id="watchlistRows" class="relative z-10 divide-y divide-gray-50/70 text-[14.5px]"></div>
+        </div>
+
+        <!-- Collapsible Groups with Smooth Accordion -->
+        <div class="mt-1.5 pt-1.5 border-t border-gray-100 space-y-0.5 text-[14.5px] shrink-0">
+          <div>
+            <button type="button" data-group="us" class="wl-group-btn w-full flex items-center gap-1.5 py-1 text-gray-700 font-semibold hover:text-gray-900 transition">
+              <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+              <span>US Tech (AAPL, NVDA, MSFT)</span>
+            </button>
+            <div id="acc-us" class="accordion-body">
+              <div id="group-us" class="accordion-inner pl-3 space-y-0.5"></div>
+            </div>
+          </div>
+          <div>
+            <button type="button" data-group="krx" class="wl-group-btn w-full flex items-center gap-1.5 py-1 text-gray-700 font-semibold hover:text-gray-900 transition">
+              <svg class="w-3.5 h-3.5 text-gray-400 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+              <span>KRX (Samsung, SK Hynix)</span>
+            </button>
+            <div id="acc-krx" class="accordion-body">
+              <div id="group-krx" class="accordion-inner pl-3 space-y-0.5"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. ALERTS / HISTORY / SYSTEM CARD (WITH GLIDING SEGMENTED PILL) -->
+      <div class="bg-white rounded-2xl border border-gray-200/75 shadow-sm p-3 flex-1 flex flex-col min-h-0">
+        <div id="ahsTabBar" class="relative bg-gray-100/90 p-1 rounded-full grid grid-cols-4 text-[13.5px] font-medium mb-2 shrink-0">
+          <div id="ahsGlider" class="glide-indicator bg-white rounded-full shadow-sm"></div>
+          <button type="button" data-panel="alerts" class="ahs-tab relative z-10 py-1 rounded-full text-gray-900 font-semibold transition-colors duration-200">Alerts</button>
+          <button type="button" data-panel="holdings" class="ahs-tab relative z-10 py-1 rounded-full text-gray-500 hover:text-gray-800 transition-colors duration-200">Holdings</button>
+          <button type="button" data-panel="history" class="ahs-tab relative z-10 py-1 rounded-full text-gray-500 hover:text-gray-800 transition-colors duration-200">History</button>
+          <button type="button" data-panel="system" class="ahs-tab relative z-10 py-1 rounded-full text-gray-500 hover:text-gray-800 transition-colors duration-200">System</button>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 text-gray-400 mb-1.5 shrink-0">
+          <button id="createAlertBtn" type="button" title="New Price Alert" class="p-1 rounded-lg hover:bg-gray-100 hover:text-gray-700 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <input id="ahsFilterInput" type="text" placeholder="Filter..." class="hidden flex-1 px-2.5 py-0.5 text-[12px] bg-gray-50 border border-gray-200 rounded-lg focus:outline-none text-gray-800" />
+          <button id="alertSearchToggle" type="button" title="Filter List" class="p-1 rounded-lg hover:bg-gray-100 hover:text-gray-700 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </button>
+        </div>
+
+        <div id="ahsContent" class="flex-1 overflow-y-auto space-y-2 pr-0.5 text-[14px] min-h-0"></div>
+      </div>
+
+      <!-- 3. SELECTED TICKER DETAIL CARD -->
+      <div class="bg-white rounded-2xl border border-gray-200/75 shadow-sm p-3 shrink-0">
+        <div class="flex items-center justify-between mb-1">
+          <div class="flex items-center gap-2">
+            <div id="detailCardIcon" class="w-6 h-6 rounded-full bg-gray-900 text-white flex items-center justify-center text-xs font-bold"></div>
+            <span id="detailCardSymbol" class="text-[15px] font-bold text-gray-900">AAPL</span>
+          </div>
+          <div class="flex items-center gap-1 text-gray-400">
+            <button id="compareOverlayBtn" type="button" title="Toggle Overlays" class="p-1 rounded-lg hover:bg-gray-100 hover:text-gray-700 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+            </button>
+            <button type="button" title="Copy Link" id="copyTickerLinkBtn" class="p-1 rounded-lg hover:bg-gray-100 hover:text-gray-700 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="text-[15px] font-semibold text-gray-800">
+          <span id="detailCardName">Apple Inc</span> <span class="text-gray-400">↗</span> · <span id="detailCardExch" class="text-gray-500 font-medium">Nasdaq</span>
+        </div>
+        <div id="detailCardSector" class="text-[13.5px] text-gray-400 leading-snug mt-0.5 truncate">
+          Electronic Technology · Telecommunications Equipment
+        </div>
+
+        <div class="mt-2 flex items-baseline gap-1.5 tabular-nums">
+          <span id="detailCardPrice" class="text-[20px] font-bold text-gray-900">911.30</span>
+          <span class="text-[12px] text-gray-400 font-semibold">KRW</span>
+          <span id="detailCardChange" class="text-[12.5px] font-semibold text-[#1EA97C]">28.84 (3.19%)</span>
+        </div>
+        <div id="detailUpdateEl" class="text-[11px] text-gray-400">Last update at —, KST (UTC +9)</div>
+
+        <div class="mt-1.5 flex items-center justify-between tabular-nums">
+          <div class="flex items-baseline gap-1.5">
+            <span id="detailCardPrePrice" class="text-[16px] font-bold text-gray-900">911.07</span>
+            <span id="detailCardPreChange" class="text-[12px] font-semibold text-[#1EA97C]">28.75 (3.17%)</span>
+          </div>
+          <span class="bg-gray-900 text-white text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full">Pre-market</span>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- FAR-RIGHT NARROW TOOL RAIL WITH VERTICAL GLIDING INDICATOR -->
+    <nav id="rightRailNav" class="relative hidden sm:flex flex-col items-center justify-between py-1 w-12 shrink-0" aria-label="Workspace Tools">
+      <div id="railGlider" class="glide-indicator bg-gray-900 rounded-full shadow-md"></div>
+
+      <div class="flex flex-col items-center gap-2 relative z-10">
+        <button type="button" data-rail="notifications" class="spring-btn rail-btn w-10 h-10 shrink-0 rounded-full bg-white/90 border border-gray-200/80 shadow-sm flex items-center justify-center text-gray-600 hover:text-gray-900 transition-colors duration-200" title="Notifications">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </button>
+        <button type="button" data-rail="watchlist" class="spring-btn rail-btn active w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-white transition-colors duration-200" title="Watchlist Panel">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
+        </button>
+        <button type="button" data-rail="calendar" class="spring-btn rail-btn w-10 h-10 shrink-0 rounded-full bg-white/90 border border-gray-200/80 shadow-sm flex items-center justify-center text-gray-600 hover:text-gray-900 transition-colors duration-200" title="Economic Calendar">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        </button>
+        <button type="button" data-rail="screener" class="spring-btn rail-btn w-10 h-10 shrink-0 rounded-full bg-white/90 border border-gray-200/80 shadow-sm flex items-center justify-center text-gray-600 hover:text-gray-900 transition-colors duration-200" title="Market Screener">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+
+      <div class="flex flex-col items-center gap-2 relative z-10">
+        <button type="button" data-rail="settings" class="spring-btn rail-btn w-10 h-10 shrink-0 rounded-full bg-white/90 border border-gray-200/80 shadow-sm flex items-center justify-center text-gray-600 hover:text-gray-900 transition-colors duration-200" title="Terminal Settings">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button type="button" data-rail="chat" class="spring-btn rail-btn w-10 h-10 shrink-0 rounded-full bg-white/90 border border-gray-200/80 shadow-sm flex items-center justify-center text-gray-600 hover:text-gray-900 transition-colors duration-200" title="Trader Pulse Chat">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <button type="button" data-rail="ideas" class="spring-btn rail-btn w-10 h-10 shrink-0 rounded-full bg-white/90 border border-gray-200/80 shadow-sm flex items-center justify-center text-gray-600 hover:text-gray-900 transition-colors duration-200" title="Trade Ideas">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        </button>
+        <button type="button" data-rail="fx" class="spring-btn rail-btn w-10 h-10 shrink-0 rounded-full bg-white/90 border border-gray-200/80 shadow-sm flex items-center justify-center text-gray-700 font-serif italic font-bold text-xs hover:text-gray-900 transition-colors duration-200" title="Indicators (fx)">fx</button>
+        <button type="button" data-rail="star" id="starRailBtn" class="spring-btn rail-btn w-10 h-10 shrink-0 rounded-full bg-white/90 border border-gray-200/80 shadow-sm flex items-center justify-center text-gray-600 hover:text-amber-500 transition-colors duration-200" title="Favorite Symbol">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        </button>
+      </div>
+    </nav>
+  </main>
+
+  <!-- ORDER TICKET MODAL (Buy / Sell) -->
+  <div id="orderModal" class="hidden fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="animate-pop bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-sm p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="orderModalTitle" class="text-base font-bold text-gray-900">Buy AAPL</h3>
+        <button id="closeOrderModal" type="button" class="text-gray-400 hover:text-gray-700 p-1 rounded-lg">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-xl text-[12.5px] font-semibold mb-4">
+        <button type="button" id="orderSideBuy" class="py-1.5 rounded-lg bg-[#1EA97C] text-white transition">Buy</button>
+        <button type="button" id="orderSideSell" class="py-1.5 rounded-lg text-gray-600 hover:text-gray-900 transition">Sell</button>
+      </div>
+      <div class="space-y-3 text-[12.5px]">
+        <div>
+          <label class="block text-gray-500 font-medium mb-1">Order Type</label>
+          <select id="orderTypeSelect" class="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-gray-800 font-medium">
+            <option value="Market">Market Order</option>
+            <option value="Limit">Limit Order</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-gray-500 font-medium mb-1">Quantity (Shares)</label>
+            <input id="orderQtyInput" type="number" min="1" value="5" class="w-full px-3 py-2 rounded-xl border border-gray-200 text-gray-900 font-semibold tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-gray-500 font-medium mb-1">Price (KRW)</label>
+            <input id="orderPriceInput" type="number" step="0.01" class="w-full px-3 py-2 rounded-xl border border-gray-200 text-gray-900 font-semibold tabular-nums" />
+          </div>
+        </div>
+        <div class="bg-gray-50 rounded-xl p-3 space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-gray-500">Estimated Total</span>
+            <span id="orderEstTotal" class="font-bold text-gray-900 tabular-nums">₩0</span>
+          </div>
+          <div class="flex items-center justify-between text-[11.5px]">
+            <span id="orderAvailLabel" class="text-gray-400">Available Cash</span>
+            <span id="orderAvailVal" class="font-semibold text-gray-700 tabular-nums">₩0</span>
+          </div>
+        </div>
+        <div id="orderErrorMsg" class="hidden text-[12px] font-semibold text-[#E5484D] bg-red-50 border border-red-200 rounded-xl px-3 py-2"></div>
+        <button id="submitOrderBtn" type="button" class="w-full py-2.5 rounded-xl bg-[#1EA97C] hover:bg-[#178F68] text-white font-semibold transition shadow-sm">
+          Submit Order
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CREATE ALERT MODAL -->
+  <div id="alertModal" class="hidden fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="animate-pop bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-sm p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-gray-900">Create Price Alert</h3>
+        <button id="closeAlertModal" type="button" class="text-gray-400 hover:text-gray-700 p-1 rounded-lg">✕</button>
+      </div>
+      <div class="space-y-3 text-[12.5px]">
+        <div>
+          <label class="block text-gray-500 font-medium mb-1">Symbol</label>
+          <input id="alertSymInput" type="text" readonly class="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 font-semibold text-gray-800" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-gray-500 font-medium mb-1">Condition</label>
+            <select id="alertCondSelect" class="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 font-medium">
+              <option value="Crossing Up">Crossing Up</option>
+              <option value="Crossing Down">Crossing Down</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-gray-500 font-medium mb-1">Target Price</label>
+            <input id="alertTargetInput" type="number" step="0.01" class="w-full px-3 py-2 rounded-xl border border-gray-200 font-semibold tabular-nums" />
+          </div>
+        </div>
+        <button id="saveAlertBtn" type="button" class="w-full py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white font-semibold transition">
+          Create Alert
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRANSFER FUNDS MODAL -->
+  <div id="transferModal" class="hidden fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="animate-pop bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-sm p-5 text-[12.5px]">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-gray-900">Transfer Funds</h3>
+        <button id="closeTransferModal" type="button" class="text-gray-400 hover:text-gray-700 p-1 rounded-lg">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-gray-500 font-medium mb-1">Direction</label>
+          <select id="transferDirSelect" class="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 font-medium">
+            <option value="depositFunding">Deposit KRW → Funding</option>
+            <option value="depositUnified">Deposit KRW → Unified Trading</option>
+            <option value="toUnified">Funding → Unified Trading</option>
+            <option value="toFunding">Unified Trading → Funding</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-gray-500 font-medium mb-1">Amount (KRW)</label>
+          <input id="transferAmtInput" type="number" min="1" value="50000" class="w-full px-3 py-2 rounded-xl border border-gray-200 font-semibold tabular-nums" />
+        </div>
+        <button id="confirmTransferBtn" type="button" class="w-full py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white font-semibold transition">
+          Confirm Transfer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT RAIL DYNAMIC UTILITY MODAL -->
+  <div id="railModal" class="hidden fixed inset-0 z-50 bg-black/25 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="animate-pop bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-md p-5 text-[13px]">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="railModalTitle" class="text-base font-bold text-gray-900">Panel</h3>
+        <button id="closeRailModal" type="button" class="text-gray-400 hover:text-gray-700 p-1 rounded-lg">✕</button>
+      </div>
+      <div id="railModalBody" class="space-y-2.5 max-h-80 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- TEXT NOTE INPUT MODAL -->
+  <div id="textNoteModal" class="hidden fixed inset-0 z-50 bg-black/25 flex items-center justify-center p-4">
+    <div class="animate-pop bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-xs p-4 text-[12.5px]">
+      <div class="font-bold text-gray-900 mb-2">Add Chart Annotation</div>
+      <input id="textNoteInput" type="text" placeholder="e.g. Breakout target" class="w-full px-3 py-2 rounded-xl border border-gray-200 mb-3 focus:outline-none focus:border-gray-900" />
+      <div class="flex justify-end gap-2">
+        <button id="cancelTextNote" type="button" class="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 font-medium">Cancel</button>
+        <button id="saveTextNote" type="button" class="px-3 py-1.5 rounded-lg bg-gray-900 text-white font-semibold">Add Note</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM RIGHT-CLICK CONTEXT MENU -->
+  <div id="customContextMenu" class="hidden fixed z-[60] w-52 bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-gray-200/90 p-1.5 text-[12.5px]">
+    <button type="button" data-ctx="buy" class="ctx-item w-full text-left px-3 py-2 rounded-xl hover:bg-emerald-50 hover:text-[#1EA97C] font-semibold text-gray-800 flex items-center justify-between transition">
+      <span>Buy Active Symbol</span><span class="text-[11px] text-gray-400">B</span>
+    </button>
+    <button type="button" data-ctx="sell" class="ctx-item w-full text-left px-3 py-2 rounded-xl hover:bg-red-50 hover:text-[#E5484D] font-semibold text-gray-800 flex items-center justify-between transition">
+      <span>Sell Active Symbol</span><span class="text-[11px] text-gray-400">S</span>
+    </button>
+    <div class="my-1 border-t border-gray-100"></div>
+    <button type="button" data-ctx="alert" class="ctx-item w-full text-left px-3 py-2 rounded-xl hover:bg-gray-100 font-medium text-gray-700 transition">Create Price Alert</button>
+    <button type="button" data-ctx="resetScale" class="ctx-item w-full text-left px-3 py-2 rounded-xl hover:bg-gray-100 font-medium text-gray-700 transition">Reset Chart Scale (Auto)</button>
+    <button type="button" data-ctx="toggleGrid" class="ctx-item w-full text-left px-3 py-2 rounded-xl hover:bg-gray-100 font-medium text-gray-700 transition">Toggle Gridlines</button>
+    <div class="my-1 border-t border-gray-100"></div>
+    <button type="button" data-ctx="deposit" class="ctx-item w-full text-left px-3 py-2 rounded-xl hover:bg-gray-100 font-medium text-gray-700 transition">Deposit / Transfer Funds</button>
+  </div>
+
+  <!-- FIREBASE CLOUD SYNC MODAL -->
+  <div id="firebaseModal" class="hidden fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="animate-pop bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-md p-5 text-[13px]">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 class="text-base font-bold text-gray-900">Firebase Cloud Sync</h3>
+          <p class="text-[11.5px] text-gray-500">Sync balances, holdings, charts, prices &amp; drawings across devices.</p>
+        </div>
+        <button id="closeFirebaseModal" type="button" class="text-gray-400 hover:text-gray-700 p-1 rounded-lg">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-gray-500 font-medium mb-1">Firebase Realtime Database URL</label>
+          <input id="fbUrlInput" type="url" placeholder="https://your-project-default-rtdb.firebaseio.com" class="w-full px-3 py-2 rounded-xl border border-gray-200 font-medium text-gray-900 text-[12.5px]" />
+        </div>
+        <div>
+          <label class="block text-gray-500 font-medium mb-1">Firebase API Key (Optional)</label>
+          <input id="fbApiKeyInput" type="text" placeholder="AIzaSy..." class="w-full px-3 py-2 rounded-xl border border-gray-200 font-medium text-gray-900 text-[12.5px]" />
+        </div>
+        <div>
+          <label class="block text-gray-500 font-medium mb-1">Sync Code (Use same code on other devices)</label>
+          <div class="flex gap-2">
+            <input id="fbCodeInput" type="text" placeholder="ONFIN-1234" class="flex-1 px-3 py-2 rounded-xl border border-gray-200 font-bold tracking-wider uppercase text-gray-900" />
+            <button id="fbGenCodeBtn" type="button" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-[12px] transition">New Code</button>
+          </div>
+        </div>
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 cursor-pointer">
+          <span class="font-medium text-gray-700">Auto-Sync to Firebase (every 20s)</span>
+          <input id="fbAutoChk" type="checkbox" class="accent-emerald-600 w-4 h-4" />
+        </label>
+        <div id="fbStatusBox" class="text-[12px] text-gray-500 bg-gray-50 rounded-xl px-3 py-2">
+          Not connected yet. Enter your Firebase RTDB URL and Sync Code.
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button id="fbSaveBtn" type="button" class="spring-btn py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white font-semibold shadow-sm">
+            Save to Cloud
+          </button>
+          <button id="fbLoadBtn" type="button" class="spring-btn py-2.5 rounded-xl bg-[#1EA97C] hover:bg-[#178F68] text-white font-semibold shadow-sm">
+            Load by Code
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toastEl" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-gray-900 text-white text-[12.5px] font-medium px-4 py-2 rounded-full shadow-lg animate-pop"></div>
+
+  <script>
+    // =========================================================================
+    // [USER CONFIG] Paste your Firebase Realtime Database URL & API Key here!
+    // Once set, ONFIN will automatically load on startup and auto-save changes.
+    // =========================================================================
+    const FIREBASE_CONFIG = {
+      apiKey: "",           // Optional Firebase Web API Key
+      databaseURL: "",      // e.g. "https://your-project-default-rtdb.firebaseio.com"
+      syncCode: "ONFIN-MAIN"
+    };
+
+    // =========================================================================
+    // 1. MARKET DATA & STATE
+    // =========================================================================
+    const TICKERS = {
+      AAPL: {
+        symbol: 'AAPL', name: 'Apple Inc', exchange: 'Nasdaq', category: 'us',
+        sector: 'Electronic Technology · Consumer Hardware',
+        price: 324500, sellPrice: 324200, change: 8400, changePct: 2.66, wlChange: 8400,
+        prePrice: 324900, preChange: 8800, prePct: 2.78,
+        ohlc: { o: 318000, h: 327400, l: 316500, c: 324500 },
+        badgeType: 'apple', baseLow: 290000, baseHigh: 345000
+      },
+      '005930': {
+        symbol: '005930', name: 'Samsung Electronics', exchange: 'KRX', category: 'krx',
+        sector: 'Semiconductors · Consumer Electronics',
+        price: 58400, sellPrice: 58300, change: 1200, changePct: 2.10, wlChange: 1200,
+        prePrice: 58600, preChange: 1400, prePct: 2.45,
+        ohlc: { o: 57200, h: 59100, l: 56900, c: 58400 },
+        badgeType: 'samsung', baseLow: 51000, baseHigh: 63000
+      },
+      NVDA: {
+        symbol: 'NVDA', name: 'Nvidia Corp', exchange: 'Nasdaq', category: 'us',
+        sector: 'Electronic Technology · AI Semiconductors',
+        price: 196800, sellPrice: 196500, change: 7200, changePct: 3.80, wlChange: 7200,
+        prePrice: 197400, preChange: 7800, prePct: 4.12,
+        ohlc: { o: 190500, h: 199200, l: 189800, c: 196800 },
+        badgeType: 'nvda', baseLow: 170000, baseHigh: 210000
+      },
+      MSFT: {
+        symbol: 'MSFT', name: 'Microsoft Corp', exchange: 'Nasdaq', category: 'us',
+        sector: 'Technology Services · Cloud & Software',
+        price: 618000, sellPrice: 617500, change: 14500, changePct: 2.40, wlChange: 14500,
+        prePrice: 619200, preChange: 15700, prePct: 2.60,
+        ohlc: { o: 604000, h: 622000, l: 602500, c: 618000 },
+        badgeType: 'msft', baseLow: 560000, baseHigh: 645000
+      },
+      '000660': {
+        symbol: '000660', name: 'SK Hynix', exchange: 'KRX', category: 'krx',
+        sector: 'Semiconductors · HBM Memory',
+        price: 201500, sellPrice: 201000, change: -3500, changePct: -1.71, wlChange: -3500,
+        prePrice: 202000, preChange: -3000, prePct: -1.46,
+        ohlc: { o: 205000, h: 206500, l: 199500, c: 201500 },
+        badgeType: 'skhynix', baseLow: 175000, baseHigh: 220000
+      }
+    };
+
+    const state = {
+      activeSymbol: null,
+      openTabs: [],
+      watchlistSyms: [],
+      watchlistSort: 'default',
+      searchCategory: 'all',
+      level: 1,
+      xp: 0,
+      unifiedBalance: 0,
+      fundingBalance: 0,
+      showSMA: true,
+      smaPeriod: 20,
+      priceMode: 'candles',
+      rthOnly: true,
+      showGrid: true,
+      is3DMode: false,
+      isDarkMode: false,
+      seriesVisible: { MAIN: true, HQ: true, AOD: true, KJ: true, VOL: true },
+      activeTool: 'pointer',
+      drawings: [],
+      pendingPoint: null,
+      pendingTextPos: null,
+      chartShiftOffset: 0,
+      lastUpdateKST: "--:--:--",
+      yScaleFactor: 1.0,
+      isYDragging: false,
+      yDragStartY: 0,
+      yDragStartScale: 1.0,
+      zoomStart: 0,
+      zoomEnd: 62,
+      isDragging: false,
+      dragStartX: 0,
+      dragMoved: false,
+      hoverIndex: 43,
+      hoverYRatio: 0.635,
+      activeAhsTab: 'alerts',
+      ahsFilter: '',
+      activeRail: 'watchlist',
+      liveSimInterval: null,
+      alerts: [],
+      holdings: {},
+      history: [],
+      chatMessages: [],
+      orderBooks: {},
+      liveTrades: {},
+      favorites: new Set()
+    };
+
+    // =========================================================================
+    // 2. GLIDING BOX ANIMATION HELPER
+    // =========================================================================
+    function moveGlider(containerEl, targetEl, gliderEl) {
+      if (!containerEl || !targetEl || !gliderEl) return;
+      const cRect = containerEl.getBoundingClientRect();
+      const tRect = targetEl.getBoundingClientRect();
+      if (tRect.width === 0 || tRect.height === 0) return;
+      const x = tRect.left - cRect.left;
+      const y = tRect.top - cRect.top;
+      gliderEl.style.width = `${tRect.width}px`;
+      gliderEl.style.height = `${tRect.height}px`;
+      gliderEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      gliderEl.style.opacity = '1';
+    }
+
+    function syncAllGliders() {
+      // 1. Alerts / History / System glider
+      const ahsBar = document.getElementById('ahsTabBar');
+      const ahsTarget = ahsBar.querySelector(`[data-panel="${state.activeAhsTab}"]`);
+      moveGlider(ahsBar, ahsTarget, document.getElementById('ahsGlider'));
+
+      // 2. Bottom tabs glider
+      const tabBar = document.getElementById('bottomTabsContainer');
+      const tabTarget = tabBar.querySelector(`[data-tab="${state.activeSymbol}"]`);
+      const tabGlider = document.getElementById('bottomTabIndicator');
+      if (tabTarget) moveGlider(tabBar, tabTarget, tabGlider);
+      else tabGlider.style.opacity = '0';
+
+      // 3. Drawing toolbar glider
+      const drawBar = document.getElementById('drawingToolbar');
+      const drawTarget = drawBar.querySelector(`[data-tool="${state.activeTool}"]`);
+      moveGlider(drawBar, drawTarget, document.getElementById('drawToolIndicator'));
+
+      // 4. Right vertical rail glider
+      const railNav = document.getElementById('rightRailNav');
+      const railTarget = railNav.querySelector(`[data-rail="${state.activeRail}"]`);
+      moveGlider(railNav, railTarget, document.getElementById('railGlider'));
+
+      // 5. Watchlist active row glider
+      const wlCont = document.getElementById('watchlistContainer');
+      const wlTarget = wlCont.querySelector(`[data-sym="${state.activeSymbol}"]`);
+      const wlGlider = document.getElementById('wlActiveIndicator');
+      if (wlTarget) moveGlider(wlCont, wlTarget, wlGlider);
+      else wlGlider.style.opacity = '0';
+    }
+
+    // =========================================================================
+    // 3. RANDOMIZED CANDLE GENERATOR & OFFICIAL BRAND LOGOS
+    // =========================================================================
+    function generateSeries(ticker) {
+      const count = 62;
+      const candles = [], kjLine = [], aodLine = [], hqBars = [], volumes = [];
+      const span = ticker.baseHigh - ticker.baseLow;
+      let cur = ticker.baseLow + (0.3 + Math.random() * 0.4) * span;
+
+      const nowMs = Date.now();
+      for (let i = 0; i < count; i++) {
+        const open = cur;
+        const move = (Math.random() - 0.47) * span * 0.085;
+        const close = Math.max(ticker.baseLow + span * 0.08, Math.min(ticker.baseHigh - span * 0.06, open + move));
+        const high = Math.min(ticker.baseHigh, Math.max(open, close) + Math.random() * span * 0.045);
+        const low = Math.max(ticker.baseLow, Math.min(open, close) - Math.random() * span * 0.045);
+        candles.push({ o: open, h: high, l: low, c: close, idx: i, ts: nowMs - (count - 1 - i) * 60000 });
+        cur = close;
+
+        kjLine.push(ticker.baseLow + (0.55 + Math.sin(i * 0.25 + Math.random() * 0.3) * 0.15 + (i / count) * 0.22) * span);
+        aodLine.push(ticker.baseLow + (0.18 + Math.cos(i * 0.22 + Math.random() * 0.2) * 0.10 + (i / count) * 0.25) * span);
+        const hqMid = ticker.baseLow + (0.06 + (i / count) * 0.20 + Math.sin(i * 0.2) * 0.03) * span;
+        hqBars.push({ l: hqMid - span * 0.03, h: hqMid + span * 0.03, c: hqMid });
+        volumes.push(0.2 + Math.random() * 0.75);
+      }
+
+      ticker.price = Math.round(cur);
+      ticker.sellPrice = Math.max(100, Math.round(cur - span * 0.002));
+      const prevClose = candles[count - 2].c;
+      ticker.change = Math.round(cur - prevClose);
+      ticker.wlChange = ticker.change;
+      ticker.changePct = ((cur - prevClose) / prevClose) * 100;
+      ticker.ohlc = {
+        o: Math.round(candles[count - 1].o),
+        h: Math.round(candles[count - 1].h),
+        l: Math.round(candles[count - 1].l),
+        c: Math.round(candles[count - 1].c)
+      };
+
+      return { candles, kjLine, aodLine, hqBars, volumes };
+    }
+
+    const SERIES_CACHE = {};
+    function getSeries(sym) {
+      if (!SERIES_CACHE[sym]) SERIES_CACHE[sym] = generateSeries(TICKERS[sym]);
+      return SERIES_CACHE[sym];
+    }
+
+    function getTickerIconHTML(type, size = 'sm') {
+      const wh = size === 'md' ? 'w-6 h-6' : 'w-5 h-5';
+      if (type === 'apple') {
+        return `<span class="${wh} rounded-full bg-black text-white inline-flex items-center justify-center shrink-0">
+          <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.08-.52 2.72-1.3z"/></svg>
+        </span>`;
+      }
+      if (type === 'samsung') {
+        return `<span class="${wh} rounded-full bg-[#1428A0] text-white inline-flex items-center justify-center shrink-0" title="Samsung">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none">
+            <ellipse cx="12" cy="12" rx="10.5" ry="5.5" transform="rotate(-12 12 12)" fill="#1428A0" stroke="white" stroke-width="1.3"/>
+            <text x="12" y="13.8" text-anchor="middle" fill="white" font-size="4.4" font-weight="800" font-family="Outfit, sans-serif" letter-spacing="0.2">SAMSUNG</text>
+          </svg>
+        </span>`;
+      }
+      if (type === 'nvda') {
+        return `<span class="${wh} rounded-full bg-[#76B900] text-white inline-flex items-center justify-center shrink-0" title="NVIDIA">
+          <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M9.6 8.8c-1.9.6-3.3 2.2-3.6 4.1 1.1 1.4 2.8 2.3 4.7 2.3 2.7 0 4.9-1.8 5.4-4.2-.6-1.9-2.3-3.2-4.4-3.2-.7 0-1.4.2-2.1 1zm1.8 4.8c-1.3 0-2.4-.8-2.8-2 .4-1.1 1.5-1.9 2.8-1.9 1.3 0 2.4.8 2.8 1.9-.4 1.2-1.5 2-2.8 2zM3 12c0-4.4 3.6-8 8-8h10v3.2h-4.8c1.7 1.2 2.8 3.1 2.8 5.3 0 3.7-3 6.7-6.7 6.7-3.4 0-6.2-2.5-6.6-5.8-.5-.4-.7-.9-.7-1.4z"/></svg>
+        </span>`;
+      }
+      if (type === 'msft') {
+        return `<span class="${wh} rounded-md bg-white border border-gray-200 inline-grid grid-cols-2 gap-[1.5px] p-[3.5px] shrink-0" title="Microsoft">
+          <span class="bg-[#F25022] rounded-[1px]"></span>
+          <span class="bg-[#7FBA00] rounded-[1px]"></span>
+          <span class="bg-[#00A4EF] rounded-[1px]"></span>
+          <span class="bg-[#FFB900] rounded-[1px]"></span>
+        </span>`;
+      }
+      if (type === 'skhynix') {
+        return `<span class="${wh} rounded-full bg-white border border-red-200 inline-flex items-center justify-center shrink-0" title="SK Hynix">
+          <svg class="w-4 h-4" viewBox="0 0 24 24">
+            <path d="M12 12 C9 7, 4 7, 4 11 C4 14, 8 15, 12 12 Z" fill="#EA0029"/>
+            <path d="M12 12 C15 7, 20 7, 20 11 C20 14, 16 15, 12 12 Z" fill="#F47725"/>
+            <text x="12" y="19.5" text-anchor="middle" fill="#EA0029" font-size="6.2" font-weight="900" font-family="Outfit, sans-serif">SK</text>
+          </svg>
+        </span>`;
+      }
+      return `<span class="${wh} rounded-full bg-gray-700 text-white font-bold inline-flex items-center justify-center shrink-0">${type[0].toUpperCase()}</span>`;
+    }
+
+    // =========================================================================
+    // 4. CANVAS CHART RENDERING
+    // =========================================================================
+    const canvas = document.getElementById('mainChartCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function formatPrice(val) {
+      return Math.round(val).toLocaleString('en-US');
+    }
+
+    function drawRoundedRect(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.lineTo(x + w - r, y);
+      c.quadraticCurveTo(x + w, y, x + w, y + r);
+      c.lineTo(x + w, y + h - r);
+      c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      c.lineTo(x + r, y + h);
+      c.quadraticCurveTo(x, y + h, x, y + h - r);
+      c.lineTo(x, y + r);
+      c.quadraticCurveTo(x, y, x + r, y);
+      c.closePath();
+    }
+
+    const DATE_LABELS = ['Nov', 'Dec', '2025', "Thu, Jan 22 '25", 'Feb'];
+    const DATE_POS = [0.16, 0.34, 0.52, 0.70, 0.84];
+
+    function renderChart() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(320, rect.width);
+      const h = Math.max(260, rect.height);
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      if (!state.activeSymbol || !TICKERS[state.activeSymbol]) return;
+      const ticker = TICKERS[state.activeSymbol];
+      const data = getSeries(state.activeSymbol);
+
+      const sIdx = Math.max(0, Math.floor(state.zoomStart));
+      const eIdx = Math.min(data.candles.length, Math.ceil(state.zoomEnd));
+      const visCandles = data.candles.slice(sIdx, eIdx);
+      const visVol = data.volumes.slice(sIdx, eIdx);
+
+      const rightAxisW = 116;
+      const bottomAxisH = 28;
+      const volH = 44;
+      const plotW = w - rightAxisW;
+      const plotH = h - bottomAxisH - volH - 10;
+      const volTop = plotH + 8;
+
+      let visMin = Infinity, visMax = -Infinity;
+      visCandles.forEach((c) => {
+        if (c.l < visMin) visMin = c.l;
+        if (c.h > visMax) visMax = c.h;
+      });
+      if (!isFinite(visMin) || visMin === visMax) {
+        visMin = ticker.baseLow; visMax = ticker.baseHigh;
+      }
+      const midP = (visMin + visMax) / 2;
+      const halfSpan = Math.max((visMax - visMin) * 0.62, (ticker.baseHigh - ticker.baseLow) * 0.12) / state.yScaleFactor;
+      const minP = midP - halfSpan;
+      const maxP = midP + halfSpan;
+      const yOf = (p) => 20 + (1 - (p - minP) / (maxP - minP)) * (plotH - 32);
+      const pOfY = (y) => minP + (1 - (y - 20) / (plotH - 32)) * (maxP - minP);
+
+      const count = visCandles.length;
+      const stepX = (plotW - 24) / Math.max(1, count);
+      const xOf = (i) => 12 + (i + 0.5 + state.chartShiftOffset) * stepX;
+
+      const fmtHHMM = (ts) => new Date(ts || Date.now()).toLocaleTimeString('en-GB', {
+        timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false
+      });
+
+      // 1. Gridlines (aligned with candle indices!)
+      const tickStep = Math.max(4, Math.floor(count / 5));
+      if (state.showGrid) {
+        ctx.strokeStyle = state.isDarkMode ? '#1E293B' : '#F3F4F6';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 8; i++) {
+          const y = Math.round(20 + (i / 8) * (plotH - 32)) + 0.5;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke();
+        }
+        for (let i = 0; i < count; i += tickStep) {
+          const x = Math.round(xOf(i)) + 0.5;
+          if (x >= 0 && x <= plotW) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, volTop + volH); ctx.stroke();
+          }
+        }
+      }
+
+      // 2. Main Series (Candles / Line / Area)
+      if (state.seriesVisible.MAIN) {
+        if (state.priceMode === 'candles') {
+          const candleW = Math.max(3, Math.min(9, stepX * 0.58));
+          visCandles.forEach((c, i) => {
+            const x = xOf(i);
+            const bull = c.c >= c.o;
+            const color = bull ? '#1EA97C' : '#E5484D';
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(x, yOf(c.h)); ctx.lineTo(x, yOf(c.l)); ctx.stroke();
+            const yTop = yOf(Math.max(c.o, c.c));
+            const yBot = yOf(Math.min(c.o, c.c));
+            ctx.fillRect(x - candleW / 2, yTop, candleW, Math.max(2, yBot - yTop));
+          });
+        } else {
+          ctx.strokeStyle = state.isDarkMode ? '#F8FAFC' : '#111827';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          visCandles.forEach((c, i) => {
+            const x = xOf(i), y = yOf(c.c);
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+          if (state.priceMode === 'area') {
+            ctx.lineTo(xOf(count - 1), plotH);
+            ctx.lineTo(xOf(0), plotH);
+            ctx.closePath();
+            const grad = ctx.createLinearGradient(0, 20, 0, plotH);
+            grad.addColorStop(0, 'rgba(30, 169, 124, 0.22)');
+            grad.addColorStop(1, 'rgba(30, 169, 124, 0.0)');
+            ctx.fillStyle = grad;
+            ctx.fill();
+          }
+        }
+      }
+
+      // 3. SMA
+      if (state.showSMA && state.seriesVisible.MAIN) {
+        ctx.strokeStyle = 'rgba(59, 130, 246, 0.65)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        const win = Math.max(2, Math.floor(state.smaPeriod / 2));
+        visCandles.forEach((_, i) => {
+          const start = Math.max(0, i - win);
+          let sum = 0;
+          for (let j = start; j <= i; j++) sum += visCandles[j].c;
+          const avg = sum / (i - start + 1);
+          const x = xOf(i), y = yOf(avg);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      // 4. User Drawings
+      state.drawings.forEach((d) => {
+        if (d.type === 'trendline') {
+          ctx.strokeStyle = state.isDarkMode ? '#F8FAFC' : '#111827';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(d.x1 * plotW, d.y1 * plotH);
+          ctx.lineTo(d.x2 * plotW, d.y2 * plotH);
+          ctx.stroke();
+        } else if (d.type === 'measure') {
+          const x1 = d.x1 * plotW, y1 = d.y1 * plotH, x2 = d.x2 * plotW, y2 = d.y2 * plotH;
+          const p1 = pOfY(y1), p2 = pOfY(y2);
+          const diff = p2 - p1;
+          const pct = (diff / p1) * 100;
+          ctx.fillStyle = diff >= 0 ? 'rgba(30, 169, 124, 0.14)' : 'rgba(229, 72, 77, 0.14)';
+          ctx.strokeStyle = diff >= 0 ? '#1EA97C' : '#E5484D';
+          ctx.lineWidth = 1.2;
+          ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+          ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+          ctx.fillStyle = state.isDarkMode ? '#F8FAFC' : '#111827';
+          ctx.font = '700 11px Outfit, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${diff >= 0 ? '+' : ''}${formatPrice(diff)} (${pct.toFixed(2)}%)`, (x1 + x2) / 2, Math.min(y1, y2) - 6);
+        } else if (d.type === 'text') {
+          ctx.fillStyle = state.isDarkMode ? '#F8FAFC' : '#111827';
+          ctx.font = '600 12px Outfit, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(d.text, d.x * plotW, d.y * plotH);
+        }
+      });
+
+      // 5. Crosshair
+      const chIdx = Math.max(0, Math.min(count - 1, state.hoverIndex - sIdx));
+      const chX = Math.round(xOf(chIdx)) + 0.5;
+      const chY = Math.round(state.hoverYRatio * plotH) + 0.5;
+      const chPrice = pOfY(chY);
+
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = '#6B7280';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(chX, 0); ctx.lineTo(chX, volTop + volH); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, chY); ctx.lineTo(plotW, chY); ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = state.isDarkMode ? '#F8FAFC' : '#111827';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(chX, chY, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // 6. Volume Bars
+      if (state.seriesVisible.VOL) {
+        const barW = Math.max(2.5, Math.min(7, stepX * 0.55));
+        visVol.forEach((v, i) => {
+          const x = xOf(i);
+          const bh = v * (volH - 6);
+          ctx.fillStyle = state.isDarkMode ? (i === chIdx ? '#64748B' : '#334155') : (i === chIdx ? '#9CA3AF' : '#D1D5DB');
+          ctx.fillRect(x - barW / 2, volTop + volH - bh, barW, bh);
+        });
+      }
+
+      // 7. Right Y-Axis
+      ctx.fillStyle = state.isDarkMode ? '#94A3B8' : '#6B7280';
+      ctx.font = '500 13px Outfit, sans-serif';
+      ctx.textAlign = 'left';
+      for (let i = 0; i <= 8; i++) {
+        const val = maxP - (i / 8) * (maxP - minP);
+        const y = 20 + (i / 8) * (plotH - 32);
+        ctx.fillText(formatPrice(val), plotW + 8, y + 3.5);
+      }
+
+      const drawYTag = (yPos, bg, fg, label, subLabel) => {
+        const ty = Math.max(15, Math.min(plotH - 15, yPos));
+        const hBox = subLabel ? 30 : 21;
+        ctx.font = '600 12.5px Outfit, sans-serif';
+        const textW = ctx.measureText(label).width;
+        const boxW = Math.max(rightAxisW - 6, textW + 14);
+        const boxX = plotW + 3;
+        ctx.fillStyle = bg;
+        drawRoundedRect(ctx, boxX, ty - hBox / 2, boxW, hBox, 5);
+        ctx.fill();
+        ctx.fillStyle = fg;
+        ctx.textAlign = 'center';
+        if (subLabel) {
+          ctx.fillText(label, boxX + boxW / 2, ty - 2);
+          ctx.font = '500 11px Outfit, sans-serif';
+          ctx.fillText(subLabel, boxX + boxW / 2, ty + 10.5);
+        } else {
+          ctx.fillText(label, boxX + boxW / 2, ty + 3.5);
+        }
+      };
+
+      drawYTag(yOf(ticker.price), state.isDarkMode ? '#F8FAFC' : '#111827', state.isDarkMode ? '#0F172A' : '#FFFFFF', `${ticker.symbol} ${formatPrice(ticker.price)}`, state.lastUpdateKST);
+
+      ctx.font = '600 12.5px Outfit, sans-serif';
+      const chTxt = formatPrice(chPrice);
+      const chBoxW = Math.max(rightAxisW - 6, ctx.measureText(chTxt).width + 14);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#374151';
+      ctx.lineWidth = 1.1;
+      drawRoundedRect(ctx, plotW + 3, chY - 10.5, chBoxW, 21, 5);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#111827';
+      ctx.textAlign = 'center';
+      ctx.fillText(chTxt, plotW + 3 + chBoxW / 2, chY + 3.5);
+
+      // 8. Bottom Timeline Axis (100% scaled to candle indices + crosshair pill!)
+      const axisY = volTop + volH + 17;
+      ctx.strokeStyle = state.isDarkMode ? '#1E293B' : '#E5E7EB';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, volTop + volH + 2); ctx.lineTo(plotW, volTop + volH + 2); ctx.stroke();
+
+      ctx.fillStyle = state.isDarkMode ? '#94A3B8' : '#6B7280';
+      ctx.font = '500 12.5px Outfit, sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = 0; i < count; i += tickStep) {
+        const x = xOf(i);
+        if (x >= 24 && x <= plotW - 24 && Math.abs(x - chX) > 48) {
+          ctx.fillText(fmtHHMM(visCandles[i].ts), x, axisY + 2.5);
+        }
+      }
+
+      // Crosshair Active Time Pill on X-axis
+      if (visCandles[chIdx]) {
+        const pillTxt = `${fmtHHMM(visCandles[chIdx].ts)} KST`;
+        ctx.font = '600 12.5px Outfit, sans-serif';
+        const dw = ctx.measureText(pillTxt).width + 18;
+        const px = Math.max(dw / 2 + 4, Math.min(plotW - dw / 2 - 4, chX));
+        ctx.fillStyle = '#111827';
+        drawRoundedRect(ctx, px - dw / 2, axisY - 11, dw, 20, 10);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.fillText(pillTxt, px, axisY + 2.5);
+      }
+    }
+
+    // =========================================================================
+    // 5. UI RENDERERS
+    // =========================================================================
+    function renderOdometer(el, value) {
+      if (!el) return;
+      const str = `₩${formatPrice(value)}`;
+      if (el.dataset.lastStr === str) return;
+      el.dataset.lastStr = str;
+
+      const chars = str.split('');
+      const prevLen = el.children.length;
+      if (prevLen !== chars.length) {
+        el.innerHTML = '';
+        el.classList.add('odo-wrap');
+        chars.forEach((ch, idx) => {
+          if (/\d/.test(ch)) {
+            const box = document.createElement('span');
+            box.className = 'odo-digit';
+            const strip = document.createElement('span');
+            strip.className = 'odo-strip';
+            strip.innerHTML = '0123456789'.split('').map((n) => `<span>${n}</span>`).join('');
+            strip.style.transform = `translateY(0%)`;
+            box.appendChild(strip);
+            el.appendChild(box);
+          } else {
+            const sym = document.createElement('span');
+            sym.textContent = ch;
+            el.appendChild(sym);
+          }
+        });
+      }
+
+      requestAnimationFrame(() => {
+        const total = chars.length;
+        chars.forEach((ch, idx) => {
+          const child = el.children[idx];
+          if (!child) return;
+          if (/\d/.test(ch)) {
+            const strip = child.querySelector('.odo-strip');
+            if (strip) {
+              const delay = Math.max(0, (total - 1 - idx) * 35);
+              strip.style.transitionDelay = `${delay}ms`;
+              strip.style.transform = `translateY(-${parseInt(ch, 10) * 10}%)`;
+            }
+          } else {
+            child.textContent = ch;
+          }
+        });
+      });
+    }
+
+    function getRequiredXP(lvl) {
+      return Math.round(100 * Math.pow(1.6, lvl - 1));
+    }
+
+    function getLevelDepositConfig(lvl) {
+      const minDelay = Math.max(400, Math.round(1000 * Math.pow(0.88, lvl - 1)));
+      const maxDelay = Math.max(1200, Math.round(10000 * Math.pow(0.88, lvl - 1)));
+      const mult = Math.pow(1.25, lvl - 1);
+      const minAmt = Math.round((1000 * mult) / 100) * 100;
+      const maxAmt = Math.round((50000 * mult) / 100) * 100;
+      return { minDelay, maxDelay, mult, minAmt, maxAmt };
+    }
+
+    function addXP(amount) {
+      state.xp += amount;
+      let leveledUp = false;
+      while (state.xp >= getRequiredXP(state.level)) {
+        state.xp -= getRequiredXP(state.level);
+        state.level += 1;
+        leveledUp = true;
+      }
+      updateLevelUI(leveledUp);
+    }
+
+    function updateLevelUI(leveledUp = false) {
+      const req = getRequiredXP(state.level);
+      const pct = Math.min(100, (state.xp / req) * 100);
+      const lvlEl = document.getElementById('headerLevelEl');
+      const xpTxt = document.getElementById('headerXpText');
+      const xpBar = document.getElementById('headerXpBar');
+      const cfg = getLevelDepositConfig(state.level);
+
+      if (lvlEl) lvlEl.textContent = `Lv.${state.level}`;
+      if (xpTxt) xpTxt.textContent = `${state.xp.toLocaleString()} / ${req.toLocaleString()} XP`;
+      if (xpBar) xpBar.style.width = `${pct}%`;
+      
+      if (leveledUp && lvlEl) {
+        lvlEl.classList.remove('balance-pop');
+        void lvlEl.offsetWidth;
+        lvlEl.classList.add('balance-pop');
+        showToast(`Level Up! Reached Lv.${state.level} (Deposit ${cfg.mult.toFixed(2)}x)`);
+      }
+    }
+
+    function getOrderBook(sym) {
+      const t = TICKERS[sym];
+      if (!state.orderBooks[sym]) {
+        const bids = [], asks = [];
+        for (let i = 0; i < 4; i++) {
+          bids.push({ price: Math.round(t.price * (1 - 0.0015 * (i + 1))), amt: (20 + Math.floor(Math.random() * 180)) * 10000 });
+          asks.push({ price: Math.round(t.price * (1 + 0.0015 * (i + 1))), amt: (20 + Math.floor(Math.random() * 180)) * 10000 });
+        }
+        state.orderBooks[sym] = { bids, asks };
+        state.liveTrades[sym] = [];
+      }
+      return state.orderBooks[sym];
+    }
+
+    function renderOrderBook() {
+      const sym = state.activeSymbol;
+      const tag = document.getElementById('obSymbolTag');
+      const bidsEl = document.getElementById('obBidsList');
+      const asksEl = document.getElementById('obAsksList');
+      const tradesEl = document.getElementById('obLiveTrades');
+      const barEl = document.getElementById('obPressureBar');
+      const buyPctEl = document.getElementById('obBuyPct');
+      const sellPctEl = document.getElementById('obSellPct');
+
+      if (!sym || !TICKERS[sym]) {
+        tag.textContent = 'No Symbol';
+        barEl.style.width = '50%';
+        buyPctEl.textContent = 'Buy 50%';
+        sellPctEl.textContent = 'Sell 50%';
+        bidsEl.innerHTML = '<div class="text-gray-400 text-center py-3">Select a symbol</div>';
+        asksEl.innerHTML = '<div class="text-gray-400 text-center py-3">Select a symbol</div>';
+        tradesEl.innerHTML = '<div class="text-gray-400 text-center py-3">Waiting for trades...</div>';
+        return;
+      }
+
+      const ob = getOrderBook(sym);
+      tag.textContent = sym;
+      const totalBid = ob.bids.reduce((a, b) => a + b.amt, 0);
+      const totalAsk = ob.asks.reduce((a, b) => a + b.amt, 0);
+      const buyPct = Math.round((totalBid / Math.max(1, totalBid + totalAsk)) * 100);
+      const sellPct = 100 - buyPct;
+
+      barEl.style.width = `${buyPct}%`;
+      buyPctEl.textContent = `Buy ${buyPct}%`;
+      sellPctEl.textContent = `Sell ${sellPct}%`;
+
+      const maxAmt = Math.max(...ob.bids.map((b) => b.amt), ...ob.asks.map((a) => a.amt), 1);
+
+      bidsEl.innerHTML = ob.bids.map((b) => {
+        const w = Math.round((b.amt / maxAmt) * 100);
+        return `
+          <div class="relative flex items-center justify-between px-1.5 py-0.5 rounded overflow-hidden">
+            <div class="absolute right-0 top-0 bottom-0 bg-[#1EA97C]/12 transition-all duration-500" style="width:${w}%"></div>
+            <span class="relative z-10 text-gray-700 font-medium">₩${formatPrice(b.amt)}</span>
+            <span class="relative z-10 text-[#1EA97C] font-bold">₩${formatPrice(b.price)}</span>
+          </div>
+        `;
+      }).join('');
+
+      asksEl.innerHTML = ob.asks.map((a) => {
+        const w = Math.round((a.amt / maxAmt) * 100);
+        return `
+          <div class="relative flex items-center justify-between px-1.5 py-0.5 rounded overflow-hidden">
+            <div class="absolute left-0 top-0 bottom-0 bg-[#E5484D]/12 transition-all duration-500" style="width:${w}%"></div>
+            <span class="relative z-10 text-[#E5484D] font-bold">₩${formatPrice(a.price)}</span>
+            <span class="relative z-10 text-gray-700 font-medium">₩${formatPrice(a.amt)}</span>
+          </div>
+        `;
+      }).join('');
+
+      const trades = state.liveTrades[sym] || [];
+      tradesEl.innerHTML = trades.slice(0, 5).map((tr) => `
+        <div class="flex items-center justify-between text-[11.5px]">
+          <span class="truncate"><span class="font-bold ${tr.side === 'BUY' ? 'text-[#1EA97C]' : 'text-[#E5484D]'}">${tr.side}</span> <span class="text-gray-500">${tr.user}</span> · <span class="font-semibold text-gray-800">${tr.qty} @ ₩${formatPrice(tr.price)}</span></span>
+          <span class="text-gray-400 shrink-0 ml-1">${tr.time}</span>
+        </div>
+      `).join('') || '<div class="text-gray-400 text-center py-3">Listening for trades...</div>';
+    }
+
+    function renderAll() {
+      const t = state.activeSymbol ? TICKERS[state.activeSymbol] : null;
+      document.getElementById('emptyChartState').classList.toggle('hidden', !!t);
+
+      renderOdometer(document.getElementById('unifiedBalanceEl'), state.unifiedBalance);
+      renderOdometer(document.getElementById('fundingBalanceEl'), state.fundingBalance);
+
+      if (!t) {
+        document.getElementById('topPillSymbol').textContent = 'Search';
+        document.getElementById('topPillPrice').textContent = '0.00';
+        const chEl = document.getElementById('topPillChange');
+        chEl.textContent = '0.00 (0.00%)';
+        chEl.className = 'ml-1 font-medium text-gray-400';
+
+        document.getElementById('chartHeaderIcon').outerHTML = '<div id="chartHeaderIcon" class="w-5 h-5 rounded-full bg-gray-300 text-white flex items-center justify-center text-[11px] font-bold shrink-0">—</div>';
+        document.getElementById('chartHeaderName').textContent = 'No Symbol';
+        document.getElementById('chartHeaderExch').textContent = '—';
+        const pctBadge = document.getElementById('chartHeaderPct');
+        pctBadge.textContent = '0.00%';
+        pctBadge.className = 'bg-gray-400 text-white text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums';
+
+        document.getElementById('sellBtnPrice').textContent = '0.00';
+        document.getElementById('buyBtnPrice').textContent = '0.00';
+        ['ohlcO','ohlcH','ohlcL','ohlcC'].forEach((id) => document.getElementById(id).textContent = '0.00');
+
+        document.getElementById('detailCardIcon').outerHTML = '<div id="detailCardIcon" class="w-6 h-6 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center text-xs font-bold">—</div>';
+        document.getElementById('detailCardSymbol').textContent = '—';
+        document.getElementById('detailCardName').textContent = 'No Symbol Selected';
+        document.getElementById('detailCardExch').textContent = '—';
+        document.getElementById('detailCardSector').textContent = 'Select a symbol to inspect market details';
+        document.getElementById('detailCardPrice').textContent = '0.00';
+        document.getElementById('detailCardChange').textContent = '0.00 (0.00%)';
+        document.getElementById('detailCardChange').className = 'text-[12.5px] font-semibold text-gray-400';
+        document.getElementById('detailCardPrePrice').textContent = '0.00';
+        document.getElementById('detailCardPreChange').textContent = '0.00 (0.00%)';
+        document.getElementById('detailCardPreChange').className = 'text-[12px] font-semibold text-gray-400';
+      } else {
+        document.getElementById('topPillSymbol').textContent = t.symbol;
+        document.getElementById('topPillPrice').textContent = formatPrice(t.price);
+        const chEl = document.getElementById('topPillChange');
+        chEl.textContent = `${formatPrice(t.change)} (${t.changePct.toFixed(2)}%)`;
+        chEl.className = `ml-1 font-medium ${t.change >= 0 ? 'text-[#1EA97C]' : 'text-[#E5484D]'}`;
+
+        document.getElementById('chartHeaderIcon').outerHTML = getTickerIconHTML(t.badgeType, 'sm').replace('<span ', '<span id="chartHeaderIcon" ');
+        document.getElementById('chartHeaderName').textContent = t.name;
+        document.getElementById('chartHeaderExch').textContent = t.exchange;
+        const pctBadge = document.getElementById('chartHeaderPct');
+        pctBadge.textContent = `${Math.abs(t.changePct).toFixed(2)}%`;
+        pctBadge.className = `${t.change >= 0 ? 'bg-[#1EA97C]' : 'bg-[#E5484D]'} text-white text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums`;
+
+        document.getElementById('sellBtnPrice').textContent = formatPrice(t.sellPrice);
+        document.getElementById('buyBtnPrice').textContent = formatPrice(t.price);
+        document.getElementById('ohlcO').textContent = formatPrice(t.ohlc.o);
+        document.getElementById('ohlcH').textContent = formatPrice(t.ohlc.h);
+        document.getElementById('ohlcL').textContent = formatPrice(t.ohlc.l);
+        document.getElementById('ohlcC').textContent = formatPrice(t.ohlc.c);
+
+        document.getElementById('detailCardIcon').outerHTML = getTickerIconHTML(t.badgeType, 'md').replace('<span ', '<span id="detailCardIcon" ');
+        document.getElementById('detailCardSymbol').textContent = t.symbol;
+        document.getElementById('detailCardName').textContent = t.name;
+        document.getElementById('detailCardExch').textContent = t.exchange;
+        document.getElementById('detailCardSector').textContent = t.sector;
+        document.getElementById('detailCardPrice').textContent = formatPrice(t.price);
+        const dcCh = document.getElementById('detailCardChange');
+        dcCh.textContent = `${formatPrice(t.change)} (${t.changePct.toFixed(2)}%)`;
+        dcCh.className = `text-[12.5px] font-semibold ${t.change >= 0 ? 'text-[#1EA97C]' : 'text-[#E5484D]'}`;
+        document.getElementById('detailCardPrePrice').textContent = formatPrice(t.prePrice);
+        const dcPre = document.getElementById('detailCardPreChange');
+        dcPre.textContent = `${formatPrice(t.preChange)} (${t.prePct.toFixed(2)}%)`;
+        dcPre.className = `text-[12px] font-semibold ${t.preChange >= 0 ? 'text-[#1EA97C]' : 'text-[#E5484D]'}`;
+      }
+
+      // Favorite star color
+      const starSvg = document.querySelector('#starRailBtn svg');
+      if (state.favorites.has(state.activeSymbol)) {
+        starSvg.setAttribute('fill', '#F59E0B');
+        starSvg.setAttribute('stroke', '#F59E0B');
+      } else {
+        starSvg.setAttribute('fill', 'none');
+        starSvg.setAttribute('stroke', 'currentColor');
+      }
+
+      document.getElementById('topPillTime').textContent = `${state.lastUpdateKST} KST`;
+      document.getElementById('chartLastTickEl').textContent = `Last tick ${state.lastUpdateKST} KST`;
+      document.getElementById('detailUpdateEl').textContent = `Last update at ${state.lastUpdateKST}, KST (UTC +9)`;
+      updateLevelUI(false);
+      renderOrderBook();
+      renderWatchlist();
+      renderBottomTabs();
+      renderAHS();
+      renderChart();
+      updateThreeScene();
+      requestAnimationFrame(syncAllGliders);
+    }
+
+    function renderWatchlist() {
+      let syms = [...state.watchlistSyms];
+      if (state.watchlistSort === 'price') syms.sort((a, b) => TICKERS[b].price - TICKERS[a].price);
+      else if (state.watchlistSort === 'change') syms.sort((a, b) => TICKERS[b].changePct - TICKERS[a].changePct);
+
+      const container = document.getElementById('watchlistRows');
+      if (syms.length === 0) {
+        container.innerHTML = '<div class="py-4 text-center text-[12px] text-gray-400">Watchlist is empty — click + to add</div>';
+      } else {
+        container.innerHTML = syms.map((sym) => {
+        const t = TICKERS[sym];
+        const pos = t.wlChange >= 0;
+        return `
+          <div data-sym="${sym}" class="wl-row grid grid-cols-12 items-center py-1.5 px-2 rounded-xl cursor-pointer transition-colors duration-150 hover:bg-gray-50/60">
+            <div class="col-span-4 flex items-center gap-2 min-w-0">
+              ${getTickerIconHTML(t.badgeType, 'sm')}
+              <span class="font-semibold text-gray-900 truncate">${t.symbol}</span>
+            </div>
+            <div class="col-span-3 text-right font-semibold text-gray-900 tabular-nums">${formatPrice(t.price)}</div>
+            <div class="col-span-3 text-right font-medium tabular-nums ${pos ? 'text-[#1EA97C]' : 'text-[#E5484D]'}">${formatPrice(t.wlChange)}</div>
+            <div class="col-span-2 text-right font-medium tabular-nums ${pos ? 'text-[#1EA97C]' : 'text-[#E5484D]'}">${t.changePct.toFixed(2)}%</div>
+          </div>
+        `;
+      }).join('');
+      }
+
+      const fillGroup = (elId, list) => {
+        document.getElementById(elId).innerHTML = list.map((sym) => {
+          const t = TICKERS[sym];
+          const pos = t.change >= 0;
+          return `
+            <div data-sym="${sym}" class="wl-row flex items-center justify-between py-1 px-2 rounded-lg cursor-pointer hover:bg-gray-50 transition">
+              <span class="font-medium text-gray-800">${t.symbol}</span>
+              <span class="tabular-nums text-gray-700">${formatPrice(t.price)} <span class="${pos ? 'text-[#1EA97C]' : 'text-[#E5484D]'} ml-1">${t.changePct.toFixed(2)}%</span></span>
+            </div>
+          `;
+        }).join('');
+      };
+      fillGroup('group-us', ['AAPL', 'NVDA', 'MSFT']);
+      fillGroup('group-krx', ['005930', '000660']);
+    }
+
+    function renderBottomTabs() {
+      const container = document.getElementById('bottomTabsContainer');
+      const glider = document.getElementById('bottomTabIndicator');
+      // Preserve glider element
+      container.innerHTML = '';
+      container.appendChild(glider);
+
+      state.openTabs.forEach((sym) => {
+        const t = TICKERS[sym];
+        const active = sym === state.activeSymbol;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.tab = sym;
+        btn.className = `bottom-tab relative z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-full transition-colors duration-200 shrink-0 ${active ? 'font-semibold text-gray-900' : 'text-gray-600 hover:text-gray-900'}`;
+        btn.innerHTML = `${getTickerIconHTML(t.badgeType, 'sm')}<span>${t.name}</span>`;
+        container.appendChild(btn);
+      });
+    }
+
+    function renderAHS() {
+      const box = document.getElementById('ahsContent');
+      const q = state.ahsFilter.trim().toLowerCase();
+
+      if (state.activeAhsTab === 'alerts') {
+        const items = state.alerts.filter((a) => !q || a.title.toLowerCase().includes(q));
+        box.innerHTML = items.map((a) => `
+          <div class="pb-2 border-b border-gray-100 last:border-b-0 flex items-start justify-between gap-2 group">
+            <div>
+              <div class="font-semibold text-gray-900 leading-snug">${a.title}</div>
+              <div class="flex items-center gap-1.5 mt-1 text-[11.5px]">
+                ${getTickerIconHTML('apple', 'sm')}
+                <span class="text-gray-700 font-medium">${a.sub}</span>
+                <button type="button" data-toggle-alert="${a.id}" class="font-semibold hover:underline ${a.statusType === 'active' ? 'text-[#1EA97C]' : 'text-amber-600'}">${a.status}</button>
+                ${a.extra ? `<span class="text-gray-500">${a.extra}</span>` : ''}
+              </div>
+            </div>
+            <button type="button" data-del-alert="${a.id}" class="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 px-1 transition" title="Delete Alert">✕</button>
+          </div>
+        `).join('') || '<div class="text-gray-400 text-center py-4">No matching alerts</div>';
+      } else if (state.activeAhsTab === 'holdings') {
+        const entries = Object.entries(state.holdings).filter(([, h]) => h.qty > 0);
+        box.innerHTML = entries.map(([sym, h]) => {
+          const t = TICKERS[sym];
+          const curVal = h.qty * t.price;
+          const costVal = h.qty * h.avgPrice;
+          const pnl = curVal - costVal;
+          const pnlPct = costVal > 0 ? (pnl / costVal) * 100 : 0;
+          const pos = pnl >= 0;
+          return `
+            <div class="flex items-center justify-between py-1.5 border-b border-gray-100 last:border-b-0">
+              <div class="flex items-center gap-2 min-w-0 cursor-pointer" onclick="state.activeSymbol='${sym}';renderAll();">
+                ${getTickerIconHTML(t.badgeType, 'sm')}
+                <div class="min-w-0">
+                  <div class="font-bold text-gray-900">${sym} <span class="font-medium text-gray-500">×${h.qty}</span></div>
+                  <div class="text-[11px] text-gray-400">Avg ₩${formatPrice(h.avgPrice)}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <div class="text-right tabular-nums">
+                  <div class="font-semibold text-gray-900">₩${formatPrice(curVal)}</div>
+                  <div class="text-[11px] font-semibold ${pos ? 'text-[#1EA97C]' : 'text-[#E5484D]'}">${pos ? '+' : ''}₩${formatPrice(pnl)} (${pnlPct.toFixed(2)}%)</div>
+                </div>
+                <button type="button" onclick="state.activeSymbol='${sym}';openOrderModal('SELL');" class="px-2 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-[11px] transition">Sell</button>
+              </div>
+            </div>
+          `;
+        }).join('') || '<div class="text-gray-400 text-center py-4">No purchased stocks yet</div>';
+      } else if (state.activeAhsTab === 'history') {
+        const items = state.history.filter((h) => !q || h.symbol.toLowerCase().includes(q) || h.side.toLowerCase().includes(q));
+        box.innerHTML = items.map((h) => `
+          <div class="flex items-center justify-between py-1.5 border-b border-gray-100 last:border-b-0">
+            <div>
+              <span class="font-bold ${h.side === 'BUY' ? 'text-[#1EA97C]' : 'text-[#E5484D]'}">${h.side}</span>
+              <span class="font-semibold text-gray-900 ml-1">${h.qty} ${h.symbol}</span>
+              <div class="text-[11px] text-gray-400">${h.time}</div>
+            </div>
+            <div class="font-semibold text-gray-900 tabular-nums">$${formatPrice(h.price)}</div>
+          </div>
+        `).join('') || '<div class="text-gray-400 text-center py-4">No order history</div>';
+      } else {
+        box.innerHTML = `
+          <div class="space-y-2 text-[12px] text-gray-600">
+            <div class="flex justify-between"><span>Market Data Feed</span><span class="text-[#1EA97C] font-semibold">Connected (12ms)</span></div>
+            <div class="flex justify-between"><span>Trading Session</span><span class="font-semibold text-gray-800">${state.rthOnly ? 'RTH (09:30–16:00)' : 'Extended Hours'}</span></div>
+            <div class="flex justify-between"><span>Exchange Timezone</span><span class="font-semibold text-gray-800">UTC -5 (New York)</span></div>
+            <div class="flex justify-between"><span>Active Drawings</span><span class="font-semibold text-gray-800">${state.drawings.length}</span></div>
+          </div>
+        `;
+      }
+    }
+
+    function getKSTTime() {
+      return new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hour12: false });
+    }
+
+    function openPanel(el) {
+      if (!el) return;
+      el.classList.remove('hidden', 'animate-pop-out');
+      const box = el.firstElementChild && el.classList.contains('fixed') ? el.firstElementChild : el;
+      box.classList.remove('animate-pop-out');
+      box.classList.add('animate-pop');
+    }
+
+    function closePanel(el) {
+      if (!el || el.classList.contains('hidden')) return;
+      const box = el.firstElementChild && el.classList.contains('fixed') ? el.firstElementChild : el;
+      box.classList.remove('animate-pop');
+      box.classList.add('animate-pop-out');
+      clearTimeout(el._closeT);
+      el._closeT = setTimeout(() => {
+        el.classList.add('hidden');
+        box.classList.remove('animate-pop-out');
+      }, 270);
+    }
+
+    function animateBalanceChange(which, isPositive) {
+      const trigger = document.getElementById('balancesTrigger');
+      const targetBox = document.getElementById(which === 'unified' ? 'balBoxUnified' : 'balBoxFunding');
+      const glider = document.getElementById('balanceGlider');
+      const valEl = document.getElementById(which === 'unified' ? 'unifiedBalanceEl' : 'fundingBalanceEl');
+
+      if (glider && targetBox) {
+        glider.style.backgroundColor = isPositive ? 'rgba(30, 169, 124, 0.14)' : 'rgba(229, 72, 77, 0.14)';
+        glider.style.borderColor = isPositive ? 'rgba(30, 169, 124, 0.45)' : 'rgba(229, 72, 77, 0.45)';
+        moveGlider(trigger, targetBox, glider);
+      }
+      if (valEl) {
+        valEl.classList.remove('balance-pop', 'balance-pop-red');
+        void valEl.offsetWidth;
+        valEl.classList.add(isPositive ? 'balance-pop' : 'balance-pop-red');
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toastEl');
+      el.textContent = msg;
+      el.classList.remove('hidden', 'animate-pop-out');
+      el.classList.add('animate-pop');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => closePanel(el), 2300);
+    }
+
+    // =========================================================================
+    // 6. EVENT LISTENERS
+    // =========================================================================
+    document.getElementById('brandHomeBtn').addEventListener('click', () => {
+      state.activeSymbol = 'AAPL';
+      renderAll();
+    });
+
+    // Watchlist row click
+    document.getElementById('watchlistRows').parentElement.parentElement.addEventListener('click', (e) => {
+      const row = e.target.closest('.wl-row');
+      if (row) {
+        const sym = row.dataset.sym;
+        if (TICKERS[sym]) {
+          state.activeSymbol = sym;
+          if (!state.openTabs.includes(sym)) state.openTabs.push(sym);
+          renderAll();
+        }
+      }
+    });
+
+    // Watchlist add & sort
+    document.getElementById('addWatchlistBtn').addEventListener('click', () => {
+      document.getElementById('searchDropdown').classList.remove('hidden');
+      document.getElementById('searchInput').focus();
+      populateSearch('');
+    });
+
+    document.getElementById('sortWatchlistBtn').addEventListener('click', () => {
+      const order = ['default', 'price', 'change'];
+      state.watchlistSort = order[(order.indexOf(state.watchlistSort) + 1) % order.length];
+      renderWatchlist();
+      requestAnimationFrame(syncAllGliders);
+      showToast(`Watchlist sorted by: ${state.watchlistSort}`);
+    });
+
+    // Smooth Accordion groups
+    document.querySelectorAll('.wl-group-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const acc = document.getElementById(`acc-${btn.dataset.group}`);
+        const arrow = btn.querySelector('svg');
+        acc.classList.toggle('open');
+        arrow.style.transform = acc.classList.contains('open') ? 'rotate(90deg)' : '';
+      });
+    });
+
+    // Bottom tabs
+    document.getElementById('bottomTabsContainer').addEventListener('click', (e) => {
+      const tab = e.target.closest('.bottom-tab');
+      if (tab) {
+        state.activeSymbol = tab.dataset.tab;
+        renderAll();
+      }
+    });
+
+    document.getElementById('addTabBtn').addEventListener('click', () => {
+      document.getElementById('searchDropdown').classList.remove('hidden');
+      document.getElementById('searchInput').focus();
+      populateSearch('');
+    });
+
+    // Search & Filter
+    function populateSearch(q) {
+      const query = q.trim().toLowerCase();
+      const matches = Object.values(TICKERS).filter((t) =>
+        (state.searchCategory === 'all' || t.category === state.searchCategory) &&
+        (t.symbol.toLowerCase().includes(query) || t.name.toLowerCase().includes(query))
+      );
+      document.getElementById('searchResults').innerHTML = matches.map((t) => `
+        <button type="button" data-sym="${t.symbol}" class="search-pick w-full flex items-center justify-between px-2.5 py-2 hover:bg-gray-50 rounded-lg text-left transition">
+          <div class="flex items-center gap-2">
+            ${getTickerIconHTML(t.badgeType, 'sm')}
+            <div>
+              <div class="font-semibold text-gray-900">${t.symbol}</div>
+              <div class="text-[11px] text-gray-400">${t.name}</div>
+            </div>
+          </div>
+          <div class="text-right tabular-nums">
+            <div class="font-semibold text-gray-900">${formatPrice(t.price)}</div>
+            <div class="text-[11px] ${t.change >= 0 ? 'text-[#1EA97C]' : 'text-[#E5484D]'}">${t.changePct.toFixed(2)}%</div>
+          </div>
+        </button>
+      `).join('');
+    }
+
+    document.querySelectorAll('.sf-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.searchCategory = btn.dataset.cat;
+        document.querySelectorAll('.sf-pill').forEach((b) => {
+          const on = b.dataset.cat === state.searchCategory;
+          b.className = `sf-pill px-2.5 py-1 rounded-full transition ${on ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`;
+        });
+        populateSearch(document.getElementById('searchInput').value);
+      });
+    });
+
+    document.getElementById('topSearchPill').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const dd = document.getElementById('searchDropdown');
+      dd.classList.toggle('hidden');
+      if (!dd.classList.contains('hidden')) {
+        populateSearch('');
+        document.getElementById('searchInput').focus();
+      }
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => populateSearch(e.target.value));
+    document.getElementById('searchResults').addEventListener('click', (e) => {
+      const btn = e.target.closest('.search-pick');
+      if (btn) {
+        const sym = btn.dataset.sym;
+        state.activeSymbol = sym;
+        if (!state.openTabs.includes(sym)) state.openTabs.push(sym);
+        if (!state.watchlistSyms.includes(sym)) state.watchlistSyms.push(sym);
+        document.getElementById('searchDropdown').classList.add('hidden');
+        renderAll();
+      }
+    });
+
+    // Language (English only) & Profile dropdowns
+    document.getElementById('langBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('langDropdown').classList.toggle('hidden');
+    });
+    document.querySelectorAll('.lang-opt').forEach((opt) => {
+      opt.addEventListener('click', () => {
+        document.getElementById('langLabel').textContent = opt.dataset.lang;
+        document.querySelectorAll('.lang-opt span:last-child').forEach((s) => s.textContent = '');
+        opt.querySelector('span:last-child').textContent = '✓';
+        document.getElementById('langDropdown').classList.add('hidden');
+        showToast(`Locale set to ${opt.dataset.lang}`);
+      });
+    });
+
+    // Chart Options Popover
+    document.getElementById('chartOptsBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('chartOptsPopover').classList.toggle('hidden');
+    });
+    document.getElementById('optGridChk').addEventListener('change', (e) => {
+      state.showGrid = e.target.checked;
+      renderChart();
+    });
+    document.querySelectorAll('.sma-period-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.smaPeriod = parseInt(btn.dataset.sma, 10);
+        document.getElementById('smaBtnLabel').textContent = `SMA (${state.smaPeriod})`;
+        document.querySelectorAll('.sma-period-btn').forEach((b) => {
+          const on = parseInt(b.dataset.sma, 10) === state.smaPeriod;
+          b.className = `sma-period-btn py-1 rounded-lg font-semibold ${on ? 'bg-gray-900 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}`;
+        });
+        renderChart();
+      });
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#searchDropdown') && !e.target.closest('#topSearchPill')) document.getElementById('searchDropdown').classList.add('hidden');
+      if (!e.target.closest('#langDropdown') && !e.target.closest('#langBtn')) document.getElementById('langDropdown').classList.add('hidden');
+      if (!e.target.closest('#chartOptsPopover') && !e.target.closest('#chartOptsBtn')) document.getElementById('chartOptsPopover').classList.add('hidden');
+    });
+
+    // Chart toolbar toggles
+    document.getElementById('smaToggleBtn').addEventListener('click', () => {
+      state.showSMA = !state.showSMA;
+      document.getElementById('smaToggleBtn').classList.toggle('opacity-50', !state.showSMA);
+      renderChart();
+    });
+
+    document.getElementById('priceModeBtn').addEventListener('click', () => {
+      const modes = ['candles', 'line', 'area'];
+      state.priceMode = modes[(modes.indexOf(state.priceMode) + 1) % modes.length];
+      const labels = { candles: 'Price', line: 'Line', area: 'Area' };
+      document.getElementById('priceModeLabel').textContent = labels[state.priceMode];
+      renderChart();
+    });
+
+    document.getElementById('rthBtn').addEventListener('click', () => {
+      state.rthOnly = !state.rthOnly;
+      document.getElementById('rthBtn').textContent = state.rthOnly ? 'RTH' : 'ETH';
+      renderAHS();
+      showToast(state.rthOnly ? 'Regular Trading Hours (RTH)' : 'Extended Trading Hours (ETH)');
+    });
+
+    document.getElementById('gridToggleBtn').addEventListener('click', () => {
+      state.showGrid = !state.showGrid;
+      document.getElementById('optGridChk').checked = state.showGrid;
+      renderChart();
+    });
+
+    document.getElementById('resetZoomBtn').addEventListener('click', () => {
+      state.zoomStart = 0; state.zoomEnd = 62; state.yScaleFactor = 1.0;
+      state.hoverIndex = 43; state.hoverYRatio = 0.635;
+      renderChart();
+      showToast('Chart view reset');
+    });
+
+    document.getElementById('snapshotBtn').addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = `${state.activeSymbol}-chart.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('Chart snapshot downloaded');
+    });
+
+    document.getElementById('fullscreenBtn').addEventListener('click', () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    });
+
+    // Series toggles
+    document.querySelectorAll('.series-eye, .chip-toggle').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const s = btn.dataset.series;
+        state.seriesVisible[s] = !state.seriesVisible[s];
+        document.querySelectorAll(`[data-series="${s}"]`).forEach((el) => el.classList.toggle('opacity-40', !state.seriesVisible[s]));
+        renderChart();
+      });
+    });
+
+    document.getElementById('compareOverlayBtn').addEventListener('click', () => {
+      const anyOff = !state.seriesVisible.HQ || !state.seriesVisible.AOD || !state.seriesVisible.KJ;
+      ['HQ', 'AOD', 'KJ'].forEach((s) => {
+        state.seriesVisible[s] = anyOff;
+        document.querySelectorAll(`[data-series="${s}"]`).forEach((el) => el.classList.toggle('opacity-40', !anyOff));
+      });
+      renderChart();
+      showToast(anyOff ? 'All overlays shown' : 'Overlays hidden');
+    });
+
+    // Drawing toolbar with gliding indicator
+    document.querySelectorAll('.draw-tool-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeTool = btn.dataset.tool;
+        state.pendingPoint = null;
+        document.querySelectorAll('.draw-tool-btn').forEach((b) => {
+          const on = b.dataset.tool === state.activeTool;
+          b.classList.toggle('text-white', on);
+          b.classList.toggle('text-gray-600', !on);
+        });
+        syncAllGliders();
+      });
+    });
+
+    document.querySelector('.draw-tool-clear').addEventListener('click', () => {
+      state.drawings = []; state.pendingPoint = null;
+      renderChart();
+      showToast('All drawings cleared');
+    });
+
+    // Canvas Mouse Wheel Zoom, Drag Pan, Crosshair & Drawing
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const span = state.zoomEnd - state.zoomStart;
+      const delta = e.deltaY > 0 ? 4 : -4;
+      const newSpan = Math.max(18, Math.min(62, span + delta));
+      const mid = (state.zoomStart + state.zoomEnd) / 2;
+      state.zoomStart = Math.max(0, Math.min(62 - newSpan, mid - newSpan / 2));
+      state.zoomEnd = state.zoomStart + newSpan;
+      renderChart();
+    }, { passive: false });
+
+    let panVelocity = 0;
+    let inertiaId = null;
+
+    function runPanInertia() {
+      if (Math.abs(panVelocity) < 0.02) { inertiaId = null; return; }
+      const span = state.zoomEnd - state.zoomStart;
+      const ns = Math.max(0, Math.min(62 - span, state.zoomStart + panVelocity));
+      state.zoomStart = ns;
+      state.zoomEnd = ns + span;
+      panVelocity *= 0.90;
+      renderChart();
+      inertiaId = requestAnimationFrame(runPanInertia);
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const plotW = rect.width - 116;
+
+      if (x >= plotW) {
+        state.isYDragging = true;
+        state.yDragStartY = e.clientY;
+        state.yDragStartScale = state.yScaleFactor;
+        return;
+      }
+      if (state.activeTool === 'pointer') {
+        if (inertiaId) { cancelAnimationFrame(inertiaId); inertiaId = null; }
+        state.isDragging = true;
+        state.dragStartX = e.clientX;
+        state.dragMoved = false;
+        panVelocity = 0;
+      }
+    });
+
+    canvas.addEventListener('dblclick', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      if (e.clientX - rect.left >= rect.width - 116) {
+        state.yScaleFactor = 1.0;
+        renderChart();
+        showToast('Vertical scale reset (Auto)');
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (state.isDragging && Math.abs(panVelocity) > 0.05) {
+        inertiaId = requestAnimationFrame(runPanInertia);
+      }
+      state.isDragging = false;
+      state.isYDragging = false;
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const plotW = rect.width - 116;
+      const plotH = rect.height - 28 - 48 - 12;
+
+      if (state.isYDragging) {
+        const dy = state.yDragStartY - e.clientY;
+        state.yScaleFactor = Math.max(0.25, Math.min(4.0, state.yDragStartScale * Math.exp(dy * 0.008)));
+        renderChart();
+        return;
+      }
+
+      canvas.style.cursor = (e.clientX - rect.left >= plotW) ? 'ns-resize' : 'crosshair';
+
+      if (state.isDragging) {
+        const dx = e.clientX - state.dragStartX;
+        if (Math.abs(dx) > 3) state.dragMoved = true;
+        const span = state.zoomEnd - state.zoomStart;
+        const shift = -(dx / plotW) * span;
+        panVelocity = shift * 1.15;
+        state.dragStartX = e.clientX;
+        const ns = Math.max(0, Math.min(62 - span, state.zoomStart + shift));
+        state.zoomStart = ns;
+        state.zoomEnd = ns + span;
+        renderChart();
+        return;
+      }
+
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (x >= 0 && x <= plotW && y >= 0 && y <= plotH) {
+        const data = getSeries(state.activeSymbol);
+        const sIdx = Math.floor(state.zoomStart);
+        const eIdx = Math.ceil(state.zoomEnd);
+        const count = Math.max(1, eIdx - sIdx);
+        const idx = Math.max(0, Math.min(data.candles.length - 1, sIdx + Math.floor((x / plotW) * count)));
+        state.hoverIndex = idx;
+        state.hoverYRatio = Math.max(0.05, Math.min(0.95, y / plotH));
+        const c = data.candles[idx];
+        document.getElementById('ohlcO').textContent = formatPrice(c.o);
+        document.getElementById('ohlcH').textContent = formatPrice(c.h);
+        document.getElementById('ohlcL').textContent = formatPrice(c.l);
+        document.getElementById('ohlcC').textContent = formatPrice(c.c);
+        renderChart();
+      }
+    });
+
+    canvas.addEventListener('click', (e) => {
+      if (state.dragMoved) return;
+      const rect = canvas.getBoundingClientRect();
+      const plotW = rect.width - 116;
+      const plotH = rect.height - 28 - 48 - 12;
+      const nx = (e.clientX - rect.left) / plotW;
+      const ny = (e.clientY - rect.top) / plotH;
+      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+
+      if (state.activeTool === 'trendline' || state.activeTool === 'measure') {
+        if (!state.pendingPoint) {
+          state.pendingPoint = { x1: nx, y1: ny };
+          showToast(`Click end point to finish ${state.activeTool}`);
+        } else {
+          state.drawings.push({ type: state.activeTool, x1: state.pendingPoint.x1, y1: state.pendingPoint.y1, x2: nx, y2: ny });
+          state.pendingPoint = null;
+          renderChart();
+        }
+      } else if (state.activeTool === 'text') {
+        state.pendingTextPos = { x: nx, y: ny };
+        document.getElementById('textNoteInput').value = '';
+        openPanel(document.getElementById('textNoteModal'));
+        document.getElementById('textNoteInput').focus();
+      }
+    });
+
+    document.getElementById('cancelTextNote').addEventListener('click', () => closePanel(document.getElementById('textNoteModal')));
+    document.getElementById('saveTextNote').addEventListener('click', () => {
+      const txt = document.getElementById('textNoteInput').value.trim() || `${state.activeSymbol} Note`;
+      if (state.pendingTextPos) {
+        state.drawings.push({ type: 'text', x: state.pendingTextPos.x, y: state.pendingTextPos.y, text: txt });
+        state.pendingTextPos = null;
+        renderChart();
+      }
+      closePanel(document.getElementById('textNoteModal'));
+    });
+
+    // Buy / Sell Order Modal
+    let currentOrderSide = 'BUY';
+    function openOrderModal(side) {
+      if (!state.activeSymbol) { showToast('Select a symbol first'); return; }
+      currentOrderSide = side;
+      const t = TICKERS[state.activeSymbol];
+      document.getElementById('orderModalTitle').textContent = `${side === 'BUY' ? 'Buy' : 'Sell'} ${t.symbol}`;
+      document.getElementById('orderPriceInput').value = (side === 'BUY' ? t.price : t.sellPrice).toFixed(2);
+      updateOrderSideUI(); updateOrderTotal();
+      openPanel(document.getElementById('orderModal'));
+    }
+    function updateOrderSideUI() {
+      const buyBtn = document.getElementById('orderSideBuy');
+      const sellBtn = document.getElementById('orderSideSell');
+      const submitBtn = document.getElementById('submitOrderBtn');
+      if (currentOrderSide === 'BUY') {
+        buyBtn.className = 'py-1.5 rounded-lg bg-[#1EA97C] text-white transition';
+        sellBtn.className = 'py-1.5 rounded-lg text-gray-600 hover:text-gray-900 transition';
+        submitBtn.className = 'w-full py-2.5 rounded-xl bg-[#1EA97C] hover:bg-[#178F68] text-white font-semibold transition shadow-sm';
+        submitBtn.textContent = `Buy ${state.activeSymbol}`;
+      } else {
+        sellBtn.className = 'py-1.5 rounded-lg bg-[#7C828D] text-white transition';
+        buyBtn.className = 'py-1.5 rounded-lg text-gray-600 hover:text-gray-900 transition';
+        submitBtn.className = 'w-full py-2.5 rounded-xl bg-[#7C828D] hover:bg-[#686E78] text-white font-semibold transition shadow-sm';
+        submitBtn.textContent = `Sell ${state.activeSymbol}`;
+      }
+    }
+    function updateOrderTotal() {
+      const qty = Math.max(0, parseInt(document.getElementById('orderQtyInput').value, 10) || 0);
+      const price = Math.max(0, parseFloat(document.getElementById('orderPriceInput').value) || 0);
+      const total = qty * price;
+      document.getElementById('orderEstTotal').textContent = `₩${formatPrice(total)}`;
+
+      const errEl = document.getElementById('orderErrorMsg');
+      const availLabel = document.getElementById('orderAvailLabel');
+      const availVal = document.getElementById('orderAvailVal');
+      const ownedQty = (state.holdings[state.activeSymbol]?.qty) || 0;
+
+      if (currentOrderSide === 'BUY') {
+        availLabel.textContent = 'Available Cash';
+        availVal.textContent = `₩${formatPrice(state.unifiedBalance)}`;
+        if (total > state.unifiedBalance) {
+          errEl.textContent = `Insufficient balance! Need ₩${formatPrice(total - state.unifiedBalance)} more.`;
+          errEl.classList.remove('hidden');
+        } else {
+          errEl.classList.add('hidden');
+        }
+      } else {
+        availLabel.textContent = 'Owned Shares';
+        availVal.textContent = `${ownedQty} shares`;
+        if (qty > ownedQty) {
+          errEl.textContent = `Insufficient shares! You own ${ownedQty} ${state.activeSymbol}.`;
+          errEl.classList.remove('hidden');
+        } else {
+          errEl.classList.add('hidden');
+        }
+      }
+    }
+    document.getElementById('buyBtn').addEventListener('click', () => openOrderModal('BUY'));
+    document.getElementById('sellBtn').addEventListener('click', () => openOrderModal('SELL'));
+    document.getElementById('orderSideBuy').addEventListener('click', () => { currentOrderSide = 'BUY'; updateOrderSideUI(); updateOrderTotal(); });
+    document.getElementById('orderSideSell').addEventListener('click', () => { currentOrderSide = 'SELL'; updateOrderSideUI(); updateOrderTotal(); });
+    document.getElementById('orderQtyInput').addEventListener('input', updateOrderTotal);
+    document.getElementById('orderPriceInput').addEventListener('input', updateOrderTotal);
+    document.getElementById('closeOrderModal').addEventListener('click', () => closePanel(document.getElementById('orderModal')));
+    document.getElementById('submitOrderBtn').addEventListener('click', () => {
+      const qty = Math.max(1, parseInt(document.getElementById('orderQtyInput').value, 10) || 1);
+      const price = Math.max(1, parseFloat(document.getElementById('orderPriceInput').value) || TICKERS[state.activeSymbol].price);
+      const total = qty * price;
+      const owned = state.holdings[state.activeSymbol] || { qty: 0, avgPrice: 0 };
+
+      if (currentOrderSide === 'BUY') {
+        if (total > state.unifiedBalance) {
+          updateOrderTotal();
+          showToast('Order rejected: Insufficient balance');
+          return;
+        }
+        const newQty = owned.qty + qty;
+        const newAvg = ((owned.qty * owned.avgPrice) + total) / newQty;
+        state.holdings[state.activeSymbol] = { qty: newQty, avgPrice: newAvg };
+        state.unifiedBalance -= total;
+        animateBalanceChange('unified', false);
+      } else {
+        if (qty > owned.qty) {
+          updateOrderTotal();
+          showToast('Order rejected: Not enough shares owned');
+          return;
+        }
+        owned.qty -= qty;
+        if (owned.qty <= 0) delete state.holdings[state.activeSymbol];
+        state.unifiedBalance += total;
+        animateBalanceChange('unified', true);
+      }
+
+      let realizedProfit = 0;
+      if (currentOrderSide === 'SELL') {
+        realizedProfit = Math.round((price - owned.avgPrice) * qty);
+      }
+
+      state.history.unshift({ id: Date.now(), side: currentOrderSide, symbol: state.activeSymbol, qty, price, time: getKSTTime() });
+      const userOb = getOrderBook(state.activeSymbol);
+      if (currentOrderSide === 'BUY') userOb.bids[0].amt += total;
+      else userOb.asks[0].amt += total;
+      state.liveTrades[state.activeSymbol].unshift({ side: currentOrderSide, user: 'YOU', qty, price, time: getKSTTime() });
+      state.activeAhsTab = 'holdings';
+      document.querySelectorAll('.ahs-tab').forEach((b) => {
+        const on = b.dataset.panel === 'holdings';
+        b.classList.toggle('text-gray-900', on); b.classList.toggle('font-semibold', on); b.classList.toggle('text-gray-500', !on);
+      });
+      closePanel(document.getElementById('orderModal'));
+      renderAll();
+
+      if (currentOrderSide === 'SELL') {
+        if (realizedProfit > 0) {
+          const profitXP = Math.max(10, Math.round(realizedProfit / 500));
+          addXP(profitXP);
+          showToast(`SELL ${qty} ${state.activeSymbol} · Profit +₩${formatPrice(realizedProfit)} (+${profitXP} XP)`);
+        } else {
+          showToast(`SELL ${qty} ${state.activeSymbol} · ${realizedProfit < 0 ? 'Loss -₩' + formatPrice(Math.abs(realizedProfit)) : 'Break-even'} (0 XP)`);
+        }
+      } else {
+        showToast(`BUY ${qty} ${state.activeSymbol} @ ₩${formatPrice(price)} filled`);
+      }
+    });
+
+    // Transfer Funds Modal
+    function openTransferModal() {
+      openPanel(document.getElementById('transferModal'));
+    }
+    document.getElementById('balancesTrigger').addEventListener('click', openTransferModal);
+    document.getElementById('closeTransferModal').addEventListener('click', () => closePanel(document.getElementById('transferModal')));
+    document.getElementById('confirmTransferBtn').addEventListener('click', () => {
+      const dir = document.getElementById('transferDirSelect').value;
+      const amt = Math.max(1, parseFloat(document.getElementById('transferAmtInput').value) || 0);
+      if (dir === 'depositFunding') {
+        state.fundingBalance += amt;
+        animateBalanceChange('funding', true);
+        showToast(`Deposited ₩${formatPrice(amt)} to Funding`);
+      } else if (dir === 'depositUnified') {
+        state.unifiedBalance += amt;
+        animateBalanceChange('unified', true);
+        showToast(`Deposited ₩${formatPrice(amt)} to Unified Trading`);
+      } else if (dir === 'toUnified') {
+        const move = Math.min(amt, state.fundingBalance);
+        state.fundingBalance -= move; state.unifiedBalance += move;
+        animateBalanceChange('unified', true);
+        showToast(`Transferred ₩${formatPrice(move)} to Unified Trading`);
+      } else {
+        const move = Math.min(amt, state.unifiedBalance);
+        state.unifiedBalance -= move; state.fundingBalance += move;
+        animateBalanceChange('funding', true);
+        showToast(`Transferred ₩${formatPrice(move)} to Funding`);
+      }
+      closePanel(document.getElementById('transferModal'));
+      renderAll();
+    });
+
+    // Alerts / History / System Gliding Tabs & Actions
+    document.querySelectorAll('.ahs-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeAhsTab = btn.dataset.panel;
+        document.querySelectorAll('.ahs-tab').forEach((b) => {
+          const on = b.dataset.panel === state.activeAhsTab;
+          b.classList.toggle('text-gray-900', on);
+          b.classList.toggle('font-semibold', on);
+          b.classList.toggle('text-gray-500', !on);
+        });
+        renderAHS();
+        syncAllGliders();
+      });
+    });
+
+    document.getElementById('alertSearchToggle').addEventListener('click', () => {
+      const inp = document.getElementById('ahsFilterInput');
+      inp.classList.toggle('hidden');
+      if (!inp.classList.contains('hidden')) inp.focus();
+      else { inp.value = ''; state.ahsFilter = ''; renderAHS(); }
+    });
+    document.getElementById('ahsFilterInput').addEventListener('input', (e) => {
+      state.ahsFilter = e.target.value;
+      renderAHS();
+    });
+
+    document.getElementById('ahsContent').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del-alert]');
+      if (del) {
+        const id = parseInt(del.dataset.delAlert, 10);
+        state.alerts = state.alerts.filter((a) => a.id !== id);
+        renderAHS();
+        showToast('Alert deleted');
+      }
+      const tog = e.target.closest('[data-toggle-alert]');
+      if (tog) {
+        const id = parseInt(tog.dataset.toggleAlert, 10);
+        const item = state.alerts.find((a) => a.id === id);
+        if (item) {
+          item.statusType = item.statusType === 'active' ? 'warn' : 'active';
+          item.status = item.statusType === 'active' ? 'Active' : 'Paused';
+          renderAHS();
+        }
+      }
+    });
+
+    // Create Alert Modal
+    document.getElementById('createAlertBtn').addEventListener('click', () => {
+      if (!state.activeSymbol) { showToast('Select a symbol first'); return; }
+      const t = TICKERS[state.activeSymbol];
+      document.getElementById('alertSymInput').value = t.symbol;
+      document.getElementById('alertTargetInput').value = t.price.toFixed(2);
+      openPanel(document.getElementById('alertModal'));
+    });
+    document.getElementById('closeAlertModal').addEventListener('click', () => closePanel(document.getElementById('alertModal')));
+    document.getElementById('saveAlertBtn').addEventListener('click', () => {
+      const sym = document.getElementById('alertSymInput').value;
+      const cond = document.getElementById('alertCondSelect').value;
+      const target = parseFloat(document.getElementById('alertTargetInput').value) || TICKERS[sym].price;
+      state.alerts.unshift({ id: Date.now(), title: `${sym} ${cond} ${formatPrice(target)}`, sub: `${sym}, 1D`, status: 'Active', statusType: 'active', extra: '' });
+      closePanel(document.getElementById('alertModal'));
+      renderAHS();
+      showToast(`Alert created for ${sym}`);
+    });
+
+    document.getElementById('copyTickerLinkBtn').addEventListener('click', () => {
+      const url = `https://onfin.app/chart/${state.activeSymbol}`;
+      if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+      showToast(`Copied ${state.activeSymbol} chart link`);
+    });
+
+    // Far-Right Vertical Tool Rail (Gliding Box + Real Functional Modals)
+    document.getElementById('closeRailModal').addEventListener('click', () => closePanel(document.getElementById('railModal')));
+
+    document.querySelectorAll('.rail-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const rail = btn.dataset.rail;
+        state.activeRail = rail;
+        document.querySelectorAll('.rail-btn').forEach((b) => {
+          const on = b.dataset.rail === rail;
+          b.classList.toggle('text-white', on);
+          b.classList.toggle('bg-white/90', !on);
+          b.classList.toggle('text-gray-600', !on);
+        });
+        syncAllGliders();
+
+        const titleEl = document.getElementById('railModalTitle');
+        const bodyEl = document.getElementById('railModalBody');
+        const modal = document.getElementById('railModal');
+
+        if (rail === 'watchlist') {
+          showToast('Watchlist panel active');
+          return;
+        }
+        if (rail === 'star') {
+          if (state.favorites.has(state.activeSymbol)) state.favorites.delete(state.activeSymbol);
+          else state.favorites.add(state.activeSymbol);
+          renderAll();
+          showToast(state.favorites.has(state.activeSymbol) ? `${state.activeSymbol} starred` : `${state.activeSymbol} unstarred`);
+          return;
+        }
+        if (rail === 'fx') {
+          titleEl.textContent = 'Technical Indicators (fx)';
+          bodyEl.innerHTML = `
+            <label class="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 cursor-pointer">
+              <span class="font-semibold">SMA (${state.smaPeriod}) Moving Average</span>
+              <input type="checkbox" ${state.showSMA ? 'checked' : ''} onchange="state.showSMA=this.checked;renderChart();" class="accent-emerald-600 w-4 h-4" />
+            </label>
+            <label class="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 cursor-pointer">
+              <span class="font-semibold">Volume Histogram</span>
+              <input type="checkbox" ${state.seriesVisible.VOL ? 'checked' : ''} onchange="state.seriesVisible.VOL=this.checked;renderChart();" class="accent-emerald-600 w-4 h-4" />
+            </label>
+
+          `;
+          openPanel(modal);
+        } else if (rail === 'notifications') {
+          titleEl.textContent = 'Notifications';
+          bodyEl.innerHTML = state.alerts.map((a) => `
+            <div class="p-2.5 rounded-xl bg-gray-50 flex justify-between items-center">
+              <div><div class="font-semibold">${a.title}</div><div class="text-[11px] text-gray-500">${a.status}</div></div>
+              <span class="w-2 h-2 rounded-full ${a.statusType === 'active' ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+            </div>
+          `).join('');
+          openPanel(modal);
+        } else if (rail === 'calendar') {
+          titleEl.textContent = 'Economic Calendar';
+          bodyEl.innerHTML = `
+            <div class="p-2.5 rounded-xl bg-gray-50 flex justify-between"><div><div class="font-semibold">FOMC Rate Decision</div><div class="text-[11px] text-gray-500">Jan 29 · 02:00 PM EST</div></div><span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold h-fit">High</span></div>
+            <div class="p-2.5 rounded-xl bg-gray-50 flex justify-between"><div><div class="font-semibold">AAPL Q1 Earnings</div><div class="text-[11px] text-gray-500">Jan 30 · After Close</div></div><span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-semibold h-fit">Earnings</span></div>
+            <div class="p-2.5 rounded-xl bg-gray-50 flex justify-between"><div><div class="font-semibold">US Non-Farm Payrolls</div><div class="text-[11px] text-gray-500">Feb 07 · 08:30 AM EST</div></div><span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold h-fit">High</span></div>
+          `;
+          openPanel(modal);
+        } else if (rail === 'screener') {
+          titleEl.textContent = 'Market Screener (Top Movers)';
+          const sorted = Object.values(TICKERS).sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct));
+          bodyEl.innerHTML = sorted.map((t) => `
+            <button type="button" onclick="state.activeSymbol='${t.symbol}';closePanel(document.getElementById('railModal'));renderAll();" class="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-gray-50 text-left transition">
+              <div class="flex items-center gap-2">${getTickerIconHTML(t.badgeType, 'sm')}<div><div class="font-semibold">${t.symbol}</div><div class="text-[11px] text-gray-400">${t.name}</div></div></div>
+              <div class="text-right tabular-nums"><div class="font-semibold">${formatPrice(t.price)}</div><div class="text-[11px] ${t.change >= 0 ? 'text-[#1EA97C]' : 'text-[#E5484D]'}">${t.changePct.toFixed(2)}%</div></div>
+            </button>
+          `).join('');
+          openPanel(modal);
+        } else if (rail === 'chat') {
+          titleEl.textContent = 'Trader Pulse Chat';
+          const renderChat = () => {
+            bodyEl.innerHTML = `
+              <div class="space-y-2 mb-3">${state.chatMessages.map((m) => `<div class="p-2.5 rounded-xl bg-gray-50"><div class="flex justify-between text-[11px] text-gray-400"><span class="font-bold text-gray-800">${m.user}</span><span>${m.time}</span></div><div class="mt-0.5 text-gray-700">${m.text}</div></div>`).join('')}</div>
+              <div class="flex gap-2"><input id="chatMsgInput" type="text" placeholder="Share a market note..." class="flex-1 px-3 py-1.5 rounded-xl border border-gray-200 text-[12px]" /><button id="sendChatBtn" type="button" class="px-3 py-1.5 rounded-xl bg-gray-900 text-white font-semibold text-[12px]">Send</button></div>
+            `;
+            document.getElementById('sendChatBtn').onclick = () => {
+              const v = document.getElementById('chatMsgInput').value.trim();
+              if (v) { state.chatMessages.push({ user: 'Trader', text: v, time: 'Now' }); renderChat(); }
+            };
+          };
+          renderChat();
+          openPanel(modal);
+        } else if (rail === 'ideas') {
+          titleEl.textContent = 'Featured Trade Ideas';
+          bodyEl.innerHTML = `
+            <div class="p-3 rounded-xl bg-gray-50 cursor-pointer hover:bg-gray-100 transition" onclick="state.activeSymbol='AAPL';closePanel(document.getElementById('railModal'));renderAll();"><div class="font-bold text-gray-900">AAPL Bullish Continuation</div><div class="text-[11.5px] text-gray-500 mt-0.5">Breakout above 900.00 psychological level with rising volume.</div></div>
+            <div class="p-3 rounded-xl bg-gray-50 cursor-pointer hover:bg-gray-100 transition" onclick="state.activeSymbol='NVDA';closePanel(document.getElementById('railModal'));renderAll();"><div class="font-bold text-gray-900">NVDA Semiconductor Momentum</div><div class="text-[11.5px] text-gray-500 mt-0.5">Strong relative strength (+4.43%) leading Nasdaq 100.</div></div>
+          `;
+          openPanel(modal);
+        } else if (rail === 'settings') {
+          titleEl.textContent = 'Terminal Settings';
+          bodyEl.innerHTML = `
+            <label class="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 cursor-pointer"><span class="font-medium">Show Chart Gridlines</span><input type="checkbox" ${state.showGrid ? 'checked' : ''} onchange="state.showGrid=this.checked;renderChart();" class="accent-emerald-600 w-4 h-4" /></label>
+            <label class="flex items-center justify-between p-2.5 rounded-xl bg-gray-50 cursor-pointer"><span class="font-medium">Regular Trading Hours Only (RTH)</span><input type="checkbox" ${state.rthOnly ? 'checked' : ''} onchange="state.rthOnly=this.checked;renderAHS();" class="accent-emerald-600 w-4 h-4" /></label>
+          `;
+          openPanel(modal);
+        }
+      });
+    });
+
+    // Live Random Market Tick Engine (runs continuously for active symbols)
+    let animFrameId = null;
+    function animateChartToTargets(targets, shifted) {
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      const startTime = performance.now();
+      const duration = 760;
+      const starts = {};
+      Object.keys(targets).forEach((sym) => {
+        const s = getSeries(sym);
+        starts[sym] = s.candles[s.candles.length - 1].c;
+      });
+      state.lastUpdateKST = getKSTTime();
+
+      function step(now) {
+        const p = Math.min(1, (now - startTime) / duration);
+        // Damped spring with noticeable overshoot & bounce settle
+        const ease = p >= 1 ? 1 : 1 - Math.exp(-5.5 * p) * Math.cos(9.5 * p);
+        state.chartShiftOffset = shifted ? (1 - ease) : 0;
+
+        Object.keys(targets).forEach((sym) => {
+          const t = TICKERS[sym];
+          const s = getSeries(sym);
+          const last = s.candles[s.candles.length - 1];
+          const curVal = starts[sym] + (targets[sym] - starts[sym]) * ease;
+          last.c = curVal;
+          last.h = Math.max(last.h, curVal);
+          last.l = Math.min(last.l, curVal);
+          const prev = s.candles[s.candles.length - 2].c;
+          const span = t.baseHigh - t.baseLow;
+          t.price = Math.round(curVal);
+          t.sellPrice = Math.max(100, Math.round(curVal - span * 0.002));
+          t.change = Math.round(curVal - prev);
+          t.wlChange = t.change;
+          t.changePct = ((curVal - prev) / prev) * 100;
+          t.ohlc = { o: Math.round(last.o), h: Math.round(last.h), l: Math.round(last.l), c: Math.round(curVal) };
+        });
+        renderAll();
+        if (p < 1) animFrameId = requestAnimationFrame(step);
+        else { state.chartShiftOffset = 0; renderChart(); }
+      }
+      animFrameId = requestAnimationFrame(step);
+    }
+
+    let tickCounter = 0;
+    function startLiveTicks() {
+      state.lastUpdateKST = getKSTTime();
+      if (state.liveSimInterval) clearInterval(state.liveSimInterval);
+      state.liveSimInterval = setInterval(() => {
+        tickCounter += 1;
+        const targets = {};
+        let didShift = false;
+        Object.keys(TICKERS).forEach((sym, sIdx) => {
+          const t = TICKERS[sym];
+          const s = getSeries(sym);
+          const last = s.candles[s.candles.length - 1];
+          const ob = getOrderBook(sym);
+
+          // Oscillating market sentiment so bid/ask pressure stays dynamic and never saturates
+          const regime = Math.sin(tickCounter * 0.18 + sIdx * 1.7) * 0.25;
+          ob.bids.forEach((b, idx) => {
+            b.price = Math.round(t.price * (1 - 0.0015 * (idx + 1)));
+            const targetAmt = (80 + Math.random() * 140) * 10000 * (1 + regime);
+            b.amt = Math.max(150000, Math.min(4000000, Math.round(b.amt * 0.65 + targetAmt * 0.35)));
+          });
+          ob.asks.forEach((a, idx) => {
+            a.price = Math.round(t.price * (1 + 0.0015 * (idx + 1)));
+            const targetAmt = (80 + Math.random() * 140) * 10000 * (1 - regime);
+            a.amt = Math.max(150000, Math.min(4000000, Math.round(a.amt * 0.65 + targetAmt * 0.35)));
+          });
+
+          const totalBid = ob.bids.reduce((acc, b) => acc + b.amt, 0);
+          const totalAsk = ob.asks.reduce((acc, a) => acc + a.amt, 0);
+          const pressure = (totalBid - totalAsk) / Math.max(1, totalBid + totalAsk);
+
+          const simSide = Math.random() < (0.5 + pressure * 0.35) ? 'BUY' : 'SELL';
+          const simQty = 1 + Math.floor(Math.random() * 8);
+          const simUser = `U#${1000 + Math.floor(Math.random() * 8999)}`;
+          state.liveTrades[sym].unshift({ side: simSide, user: simUser, qty: simQty, price: t.price, time: getKSTTime() });
+          if (state.liveTrades[sym].length > 12) state.liveTrades[sym].pop();
+
+          // Unbounded percentage-based movement driven by order book pressure (no static ceiling/floor!)
+          const pctMove = (pressure * 0.016) + (Math.random() - 0.5) * 0.012;
+          const nextClose = Math.max(1000, last.c * (1 + pctMove));
+
+          if (Math.random() > 0.45) {
+            didShift = true;
+            s.candles.shift();
+            s.candles.push({ o: last.c, h: last.c, l: last.c, c: last.c, idx: s.candles.length, ts: Date.now() });
+            s.volumes.shift();
+            s.volumes.push(0.2 + Math.random() * 0.75);
+          }
+          targets[sym] = nextClose;
+        });
+        animateChartToTargets(targets, didShift);
+      }, 1500);
+    }
+
+    // Level-Scaled Random KRW Auto-Deposit
+    function scheduleRandomDeposit() {
+      const cfg = getLevelDepositConfig(state.level);
+      const delayMs = cfg.minDelay + Math.floor(Math.random() * (cfg.maxDelay - cfg.minDelay + 1));
+      setTimeout(() => {
+        const curCfg = getLevelDepositConfig(state.level);
+        const steps = Math.max(1, Math.floor((curCfg.maxAmt - curCfg.minAmt) / 100));
+        const amount = curCfg.minAmt + Math.floor(Math.random() * (steps + 1)) * 100;
+        state.unifiedBalance += amount;
+        animateBalanceChange('unified', true);
+        document.getElementById('unifiedPctEl').textContent = '+LIVE';
+        document.getElementById('unifiedPctEl').className = 'bg-[#1EA97C] text-white text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums';
+        renderAll();
+        showToast(`+₩${formatPrice(amount)} auto-deposited`);
+        scheduleRandomDeposit();
+      }, delayMs);
+    }
+
+    startLiveTicks();
+    scheduleRandomDeposit();
+
+    document.getElementById('emptyAddSymBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('searchDropdown').classList.remove('hidden');
+      populateSearch('');
+      document.getElementById('searchInput').focus();
+    });
+
+    // Disable Default Browser Right-Click & Show Custom Context Menu at Cursor
+    const ctxMenu = document.getElementById('customContextMenu');
+    document.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      ctxMenu.classList.remove('hidden', 'animate-pop-out');
+      ctxMenu.style.left = '0px';
+      ctxMenu.style.top = '0px';
+      const menuW = ctxMenu.offsetWidth || 208;
+      const menuH = ctxMenu.offsetHeight || 260;
+      const x = Math.min(e.clientX, window.innerWidth - menuW - 8);
+      const y = Math.min(e.clientY, window.innerHeight - menuH - 8);
+      ctxMenu.style.left = `${Math.max(8, x)}px`;
+      ctxMenu.style.top = `${Math.max(8, y)}px`;
+      ctxMenu.classList.remove('animate-pop');
+      void ctxMenu.offsetWidth;
+      ctxMenu.classList.add('animate-pop');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#customContextMenu')) closePanel(ctxMenu);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePanel(ctxMenu);
+    });
+
+    ctxMenu.addEventListener('click', (e) => {
+      const item = e.target.closest('[data-ctx]');
+      if (!item) return;
+      const act = item.dataset.ctx;
+      closePanel(ctxMenu);
+      if (act === 'buy') openOrderModal('BUY');
+      else if (act === 'sell') openOrderModal('SELL');
+      else if (act === 'alert') document.getElementById('createAlertBtn').click();
+      else if (act === 'resetScale') {
+        state.zoomStart = 0; state.zoomEnd = 62; state.yScaleFactor = 1.0;
+        renderChart();
+        showToast('Chart scale reset');
+      } else if (act === 'toggleGrid') {
+        state.showGrid = !state.showGrid;
+        document.getElementById('optGridChk').checked = state.showGrid;
+        renderChart();
+      } else if (act === 'deposit') openTransferModal();
+    });
+
+    // =========================================================================
+    // 7. THREE.JS 3D AMBIENT MARKET LANDSCAPE ENGINE
+    // =========================================================================
+    let threeInited = false;
+    let threeScene, threeCamera, threeRenderer, threeGroup;
+    let threeOrbit = { theta: 0.45, phi: 0.52, radius: 34, dragging: false, lx: 0, ly: 0 };
+    let threeAnimId = null;
+
+    function initThreeChart() {
+      if (threeInited || typeof THREE === 'undefined') return;
+      threeInited = true;
+      const tCanvas = document.getElementById('threeCanvas');
+      threeScene = new THREE.Scene();
+      threeScene.fog = new THREE.FogExp2(0x070b14, 0.016);
+
+      threeCamera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 200);
+      threeRenderer = new THREE.WebGLRenderer({ canvas: tCanvas, antialias: true, alpha: false });
+      threeRenderer.setClearColor(0x070b14, 1);
+      threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+      // Ambient & Rim Lighting
+      threeScene.add(new THREE.AmbientLight(0x94a3b8, 0.9));
+      const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.4);
+      keyLight.position.set(18, 30, 20);
+      threeScene.add(keyLight);
+      const rimLight = new THREE.PointLight(0x1ea97c, 2.2, 60);
+      rimLight.position.set(-14, 12, -10);
+      threeScene.add(rimLight);
+
+      // Glowing Spatial Grid Floor
+      const grid = new THREE.GridHelper(56, 28, 0x1e293b, 0x0f172a);
+      grid.position.y = -5.5;
+      threeScene.add(grid);
+
+      threeGroup = new THREE.Group();
+      threeScene.add(threeGroup);
+
+      // Interactive Orbit Drag & Wheel Zoom
+      const stage = document.getElementById('threeStage');
+      stage.addEventListener('mousedown', (e) => {
+        threeOrbit.dragging = true;
+        threeOrbit.lx = e.clientX;
+        threeOrbit.ly = e.clientY;
+      });
+      window.addEventListener('mouseup', () => { threeOrbit.dragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!threeOrbit.dragging || !state.is3DMode) return;
+        threeOrbit.theta -= (e.clientX - threeOrbit.lx) * 0.007;
+        threeOrbit.phi = Math.max(0.18, Math.min(1.35, threeOrbit.phi + (e.clientY - threeOrbit.ly) * 0.006));
+        threeOrbit.lx = e.clientX;
+        threeOrbit.ly = e.clientY;
+      });
+      stage.addEventListener('wheel', (e) => {
+        if (!state.is3DMode) return;
+        e.preventDefault();
+        threeOrbit.radius = Math.max(16, Math.min(58, threeOrbit.radius + e.deltaY * 0.025));
+      }, { passive: false });
+
+      function animateThree(t) {
+        threeAnimId = requestAnimationFrame(animateThree);
+        if (!state.is3DMode) return;
+        const rect = stage.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          threeRenderer.setSize(rect.width, rect.height, false);
+          threeCamera.aspect = rect.width / rect.height;
+          threeCamera.updateProjectionMatrix();
+        }
+        // Gentle automatic ambient sway when not dragging
+        if (!threeOrbit.dragging) {
+          threeOrbit.theta += 0.0018;
+        }
+        const swayPhi = threeOrbit.phi + Math.sin(t * 0.0005) * 0.04;
+        threeCamera.position.x = threeOrbit.radius * Math.sin(threeOrbit.theta) * Math.cos(swayPhi);
+        threeCamera.position.y = threeOrbit.radius * Math.sin(swayPhi) + 2;
+        threeCamera.position.z = threeOrbit.radius * Math.cos(threeOrbit.theta) * Math.cos(swayPhi);
+        threeCamera.lookAt(0, 1.5, 0);
+        threeRenderer.render(threeScene, threeCamera);
+      }
+      requestAnimationFrame(animateThree);
+    }
+
+    function updateThreeScene() {
+      if (!state.is3DMode || !state.activeSymbol || !TICKERS[state.activeSymbol]) return;
+      initThreeChart();
+      if (!threeGroup) return;
+
+      // Clear previous meshes
+      while (threeGroup.children.length > 0) {
+        const child = threeGroup.children[0];
+        threeGroup.remove(child);
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      }
+
+      const t = TICKERS[state.activeSymbol];
+      const data = getSeries(state.activeSymbol);
+      const candles = data.candles.slice(-40);
+      const vols = data.volumes.slice(-40);
+
+      document.getElementById('threeHudTitle').textContent = `${t.symbol} · ₩${formatPrice(t.price)} (${t.changePct >= 0 ? '+' : ''}${t.changePct.toFixed(2)}%)`;
+
+      let minP = Infinity, maxP = -Infinity;
+      candles.forEach((c) => { if (c.l < minP) minP = c.l; if (c.h > maxP) maxP = c.h; });
+      const span = Math.max(1, maxP - minP);
+      const normY = (p) => ((p - minP) / span) * 11 - 2.5;
+
+      const spacing = 0.88;
+      const startX = -((candles.length - 1) * spacing) / 2;
+      const smaPts = [];
+      const ribbonPts = [];
+
+      candles.forEach((c, i) => {
+        const x = startX + i * spacing;
+        const bull = c.c >= c.o;
+        const color = bull ? 0x1ea97c : 0xe5484d;
+        const emissive = bull ? 0x0b523b : 0x6b1418;
+
+        const yTop = normY(Math.max(c.o, c.c));
+        const yBot = normY(Math.min(c.o, c.c));
+        const bodyH = Math.max(0.18, yTop - yBot);
+
+        // 3D Candle Body
+        const bodyGeo = new THREE.BoxGeometry(0.52, bodyH, 0.52);
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color, emissive, emissiveIntensity: 0.65, roughness: 0.25, metalness: 0.2, transparent: true, opacity: 0.92
+        });
+        const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+        bodyMesh.position.set(x, yBot + bodyH / 2, 0);
+        threeGroup.add(bodyMesh);
+
+        // 3D Wick
+        const wickH = Math.max(0.25, normY(c.h) - normY(c.l));
+        const wickGeo = new THREE.CylinderGeometry(0.05, 0.05, wickH, 6);
+        const wickMat = new THREE.MeshBasicMaterial({ color });
+        const wickMesh = new THREE.Mesh(wickGeo, wickMat);
+        wickMesh.position.set(x, normY(c.l) + wickH / 2, 0);
+        threeGroup.add(wickMesh);
+
+        // 3D Volume Pillar behind
+        const vh = Math.max(0.2, vols[i] * 3.2);
+        const volGeo = new THREE.BoxGeometry(0.45, vh, 0.45);
+        const volMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, transparent: true, opacity: 0.45
+        });
+        const volMesh = new THREE.Mesh(volGeo, volMat);
+        volMesh.position.set(x, -5.5 + vh / 2, -2.2);
+        threeGroup.add(volMesh);
+
+        // SMA & Depth Ribbon Points
+        const win = Math.min(i + 1, 6);
+        let sum = 0;
+        for (let k = i - win + 1; k <= i; k++) sum += candles[k].c;
+        smaPts.push(new THREE.Vector3(x, normY(sum / win), 1.4));
+        ribbonPts.push(new THREE.Vector3(x, normY(c.c), -4.2));
+      });
+
+      // Glowing 3D SMA Tube
+      if (smaPts.length > 2) {
+        const curve = new THREE.CatmullRomCurve3(smaPts);
+        const tubeGeo = new THREE.TubeGeometry(curve, 64, 0.11, 8, false);
+        const tubeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+        threeGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+      }
+
+      // Glowing Background Depth Ribbon
+      if (ribbonPts.length > 2) {
+        const rCurve = new THREE.CatmullRomCurve3(ribbonPts);
+        const rGeo = new THREE.TubeGeometry(rCurve, 64, 0.16, 8, false);
+        const rMat = new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.65 });
+        threeGroup.add(new THREE.Mesh(rGeo, rMat));
+      }
+    }
+
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      state.isDarkMode = !state.isDarkMode;
+      document.body.classList.toggle('theme-dark', state.isDarkMode);
+      document.getElementById('themeIconEl').textContent = state.isDarkMode ? '☀️' : '🌙';
+      document.getElementById('themeLabelEl').textContent = state.isDarkMode ? 'Light' : 'Black';
+      renderChart();
+      requestAnimationFrame(syncAllGliders);
+      showToast(state.isDarkMode ? 'Black theme enabled' : 'Light theme enabled');
+    });
+
+    document.getElementById('toggle3DBtn').addEventListener('click', () => {
+      state.is3DMode = !state.is3DMode;
+      const btn = document.getElementById('toggle3DBtn');
+      const stage = document.getElementById('threeStage');
+      if (state.is3DMode) {
+        btn.classList.add('bg-gray-900', 'text-white', 'border-gray-900');
+        btn.classList.remove('bg-white', 'text-gray-800');
+        stage.classList.remove('hidden');
+        updateThreeScene();
+        showToast('3D Ambient View enabled');
+      } else {
+        btn.classList.remove('bg-gray-900', 'text-white', 'border-gray-900');
+        btn.classList.add('bg-white', 'text-gray-800');
+        stage.classList.add('hidden');
+        showToast('2D Chart View');
+      }
+    });
+
+    // =========================================================================
+    // 8. FIREBASE CLOUD SYNC ENGINE (AUTO-LOAD ON STARTUP & AUTO-SAVE)
+    // =========================================================================
+    const FB_STORAGE_KEY = 'onfin_firebase_cfg_v2';
+    const fbConfig = {
+      url: FIREBASE_CONFIG.databaseURL.trim(),
+      apiKey: FIREBASE_CONFIG.apiKey.trim(),
+      code: (FIREBASE_CONFIG.syncCode || 'ONFIN-MAIN').trim().toUpperCase(),
+      auto: true,
+      timer: null
+    };
+
+    function loadSavedFbConfig() {
+      try {
+        const raw = localStorage.getItem(FB_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (!fbConfig.url && parsed.url) fbConfig.url = parsed.url.trim();
+          if (!fbConfig.apiKey && parsed.apiKey) fbConfig.apiKey = parsed.apiKey.trim();
+          if (parsed.code) fbConfig.code = parsed.code.trim().toUpperCase();
+          if (typeof parsed.auto === 'boolean') fbConfig.auto = parsed.auto;
+        }
+      } catch (e) {}
+      if (!fbConfig.code) fbConfig.code = 'ONFIN-MAIN';
+    }
+
+    function saveFbConfigLocally() {
+      try {
+        localStorage.setItem(FB_STORAGE_KEY, JSON.stringify({
+          url: fbConfig.url, apiKey: fbConfig.apiKey, code: fbConfig.code, auto: fbConfig.auto
+        }));
+      } catch (e) {}
+    }
+
+    function buildSyncPayload() {
+      const tickersSnap = {};
+      Object.keys(TICKERS).forEach((sym) => {
+        const t = TICKERS[sym];
+        tickersSnap[sym] = {
+          price: t.price, sellPrice: t.sellPrice, change: t.change, changePct: t.changePct,
+          wlChange: t.wlChange, prePrice: t.prePrice, preChange: t.preChange, prePct: t.prePct,
+          ohlc: t.ohlc
+        };
+      });
+      const seriesSnap = {};
+      Object.keys(SERIES_CACHE).forEach((sym) => {
+        seriesSnap[sym] = SERIES_CACHE[sym];
+      });
+      return {
+        version: 1,
+        savedAt: new Date().toISOString(),
+        state: {
+          activeSymbol: state.activeSymbol,
+          openTabs: state.openTabs,
+          watchlistSyms: state.watchlistSyms,
+          level: state.level,
+          xp: state.xp,
+          unifiedBalance: state.unifiedBalance,
+          fundingBalance: state.fundingBalance,
+          holdings: state.holdings,
+          history: state.history,
+          alerts: state.alerts,
+          drawings: state.drawings,
+          favorites: Array.from(state.favorites),
+          orderBooks: state.orderBooks,
+          liveTrades: state.liveTrades,
+          showSMA: state.showSMA,
+          smaPeriod: state.smaPeriod,
+          priceMode: state.priceMode,
+          rthOnly: state.rthOnly,
+          showGrid: state.showGrid,
+          is3DMode: state.is3DMode,
+          isDarkMode: state.isDarkMode,
+          zoomStart: state.zoomStart,
+          zoomEnd: state.zoomEnd,
+          yScaleFactor: state.yScaleFactor
+        },
+        tickers: tickersSnap,
+        series: seriesSnap
+      };
+    }
+
+    function applySyncPayload(payload) {
+      if (!payload || !payload.state) return;
+      const st = payload.state;
+      state.activeSymbol = st.activeSymbol ?? null;
+      state.openTabs = Array.isArray(st.openTabs) ? st.openTabs : [];
+      state.watchlistSyms = Array.isArray(st.watchlistSyms) ? st.watchlistSyms : [];
+      state.level = st.level || 1;
+      state.xp = st.xp || 0;
+      state.unifiedBalance = Number(st.unifiedBalance) || 0;
+      state.fundingBalance = Number(st.fundingBalance) || 0;
+      state.holdings = st.holdings || {};
+      state.history = Array.isArray(st.history) ? st.history : [];
+      state.alerts = Array.isArray(st.alerts) ? st.alerts : [];
+      state.drawings = Array.isArray(st.drawings) ? st.drawings : [];
+      state.favorites = new Set(Array.isArray(st.favorites) ? st.favorites : []);
+      state.orderBooks = st.orderBooks || {};
+      state.liveTrades = st.liveTrades || {};
+      state.showSMA = st.showSMA ?? true;
+      state.smaPeriod = st.smaPeriod || 20;
+      state.priceMode = st.priceMode || 'candles';
+      state.rthOnly = st.rthOnly ?? true;
+      state.showGrid = st.showGrid ?? true;
+      state.is3DMode = !!st.is3DMode;
+      state.isDarkMode = !!st.isDarkMode;
+      state.zoomStart = st.zoomStart ?? 0;
+      state.zoomEnd = st.zoomEnd ?? 62;
+      state.yScaleFactor = st.yScaleFactor ?? 1.0;
+
+      if (payload.tickers) {
+        Object.keys(payload.tickers).forEach((sym) => {
+          if (TICKERS[sym]) Object.assign(TICKERS[sym], payload.tickers[sym]);
+        });
+      }
+      if (payload.series) {
+        Object.keys(payload.series).forEach((sym) => {
+          if (TICKERS[sym]) SERIES_CACHE[sym] = payload.series[sym];
+        });
+      }
+
+      document.body.classList.toggle('theme-dark', state.isDarkMode);
+      document.getElementById('themeIconEl').textContent = state.isDarkMode ? '☀️' : '🌙';
+      document.getElementById('themeLabelEl').textContent = state.isDarkMode ? 'Light' : 'Black';
+      document.getElementById('threeStage').classList.toggle('hidden', !state.is3DMode);
+      renderAll();
+    }
+
+    function getFbEndpoint() {
+      const base = fbConfig.url.replace(/\/+$/, '');
+      const code = fbConfig.code.replace(/[^A-Za-z0-9_-]/g, '').toUpperCase();
+      if (!base.startsWith('https://') || !code) return null;
+      return `${base}/onfin_sync/${code}.json`;
+    }
+
+    function setSyncStatus(msg, ok) {
+      const box = document.getElementById('fbStatusBox');
+      const dot = document.getElementById('syncDotEl');
+      const lbl = document.getElementById('syncBtnLabel');
+      if (box) box.textContent = msg;
+      if (dot) dot.className = `w-2 h-2 rounded-full ${ok === true ? 'bg-[#1EA97C]' : ok === false ? 'bg-[#E5484D]' : 'bg-gray-400'}`;
+      if (lbl) lbl.textContent = ok === true ? `Auto · ${fbConfig.code}` : 'Cloud Sync';
+    }
+
+    async function pushToFirebase(silent = true) {
+      const endpoint = getFbEndpoint();
+      if (!endpoint) {
+        if (!silent) setSyncStatus('Enter a valid https:// Firebase RTDB URL or set FIREBASE_CONFIG in code.', false);
+        return;
+      }
+      try {
+        const res = await fetch(endpoint, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(buildSyncPayload())
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setSyncStatus(`Auto-saved (${fbConfig.code}) at ${getKSTTime()} KST`, true);
+        if (!silent) showToast(`Saved to Cloud (${fbConfig.code})`);
+      } catch (err) {
+        setSyncStatus(`Sync failed: ${err.message}`, false);
+        if (!silent) showToast('Firebase save failed');
+      }
+    }
+
+    async function pullFromFirebase(silent = false) {
+      const endpoint = getFbEndpoint();
+      if (!endpoint) {
+        if (!silent) setSyncStatus('Enter a valid https:// Firebase RTDB URL or set FIREBASE_CONFIG in code.', false);
+        return;
+      }
+      try {
+        const res = await fetch(endpoint);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data) {
+          setSyncStatus(`Ready (${fbConfig.code}) — no prior cloud data yet`, true);
+          return;
+        }
+        applySyncPayload(data);
+        setSyncStatus(`Loaded (${fbConfig.code}) at ${getKSTTime()} KST`, true);
+        if (!silent) closePanel(document.getElementById('firebaseModal'));
+        showToast(`Cloud data synced (${fbConfig.code})`);
+      } catch (err) {
+        setSyncStatus(`Load failed: ${err.message}`, false);
+        if (!silent) showToast('Firebase load failed');
+      }
+    }
+
+    function refreshAutoSyncTimer() {
+      if (fbConfig.timer) { clearInterval(fbConfig.timer); fbConfig.timer = null; }
+      if (fbConfig.auto && getFbEndpoint()) {
+        fbConfig.timer = setInterval(() => pushToFirebase(true), 20000);
+      }
+    }
+
+    loadSavedFbConfig();
+
+    document.getElementById('cloudSyncBtn').addEventListener('click', () => {
+      document.getElementById('fbUrlInput').value = fbConfig.url;
+      document.getElementById('fbApiKeyInput').value = fbConfig.apiKey;
+      document.getElementById('fbCodeInput').value = fbConfig.code;
+      document.getElementById('fbAutoChk').checked = fbConfig.auto;
+      openPanel(document.getElementById('firebaseModal'));
+    });
+    document.getElementById('closeFirebaseModal').addEventListener('click', () => closePanel(document.getElementById('firebaseModal')));
+    document.getElementById('fbGenCodeBtn').addEventListener('click', () => {
+      document.getElementById('fbCodeInput').value = `ONFIN-${1000 + Math.floor(Math.random() * 9000)}`;
+    });
+    document.getElementById('fbSaveBtn').addEventListener('click', () => {
+      fbConfig.url = document.getElementById('fbUrlInput').value.trim();
+      fbConfig.apiKey = document.getElementById('fbApiKeyInput').value.trim();
+      fbConfig.code = document.getElementById('fbCodeInput').value.trim().toUpperCase();
+      fbConfig.auto = document.getElementById('fbAutoChk').checked;
+      saveFbConfigLocally();
+      refreshAutoSyncTimer();
+      pushToFirebase(false);
+    });
+    document.getElementById('fbLoadBtn').addEventListener('click', () => {
+      fbConfig.url = document.getElementById('fbUrlInput').value.trim();
+      fbConfig.apiKey = document.getElementById('fbApiKeyInput').value.trim();
+      fbConfig.code = document.getElementById('fbCodeInput').value.trim().toUpperCase();
+      fbConfig.auto = document.getElementById('fbAutoChk').checked;
+      saveFbConfigLocally();
+      refreshAutoSyncTimer();
+      pullFromFirebase(false);
+    });
+    document.getElementById('fbAutoChk').addEventListener('change', (e) => {
+      fbConfig.url = document.getElementById('fbUrlInput').value.trim();
+      fbConfig.apiKey = document.getElementById('fbApiKeyInput').value.trim();
+      fbConfig.code = document.getElementById('fbCodeInput').value.trim().toUpperCase();
+      fbConfig.auto = e.target.checked;
+      saveFbConfigLocally();
+      refreshAutoSyncTimer();
+    });
+
+    // Automatically load from Firebase on startup if configured, then start 20s auto-save
+    if (getFbEndpoint()) {
+      pullFromFirebase(true).finally(() => refreshAutoSyncTimer());
+    }
+
+    new ResizeObserver(() => {
+      renderChart();
+      syncAllGliders();
+    }).observe(document.getElementById('chartStage'));
+    window.addEventListener('resize', syncAllGliders);
+    window.addEventListener('load', renderAll);
+    renderAll();
+  </script>
+</body>
+</html>
